@@ -170,3 +170,36 @@ async def test_list_competitions_type_filter(mcp_http, oauth_provider, admin_use
     token = await _token(oauth_provider, admin_user[0])
     page = tool_json(await call(mcp_http, token, "list_competitions", competition_type="tdf"))
     assert page["total"] == 1 and page["items"][0]["name"] == "TDF"
+
+
+async def test_france_clubs_reference_invalid_season_message(mcp_http, oauth_provider, reader_user, scored):
+    token = await _token(oauth_provider, reader_user[0])
+    result = await call(mcp_http, token, "france_clubs_reference_scores", season="2026")
+    assert result["isError"] is True
+    assert "Saison invalide" in result["content"][0]["text"]
+
+
+@pytest.mark.parametrize("segment", ["free", "  X  "])
+async def test_list_category_scores_unknown_segment(mcp_http, oauth_provider, admin_user, scored, segment):
+    token = await _token(oauth_provider, admin_user[0])
+    result = await call(mcp_http, token, "list_category_scores", competition_id=scored[0].id,
+                        category="R1 Minime Femme", segment=segment)
+    assert result["isError"] is True
+    assert "Segment inconnu" in result["content"][0]["text"]
+
+
+async def test_list_category_scores_blank_segment_means_all(mcp_http, oauth_provider, admin_user, scored):
+    token = await _token(oauth_provider, admin_user[0])
+    page = tool_json(await call(mcp_http, token, "list_category_scores", competition_id=scored[0].id,
+                                category="R1 Minime Femme", segment="  "))
+    assert page["total"] == 3
+
+
+async def test_list_competitions_type_filter_case_insensitive(mcp_http, oauth_provider, admin_user, db_session,
+                                                               scored):
+    db_session.add(Competition(name="TDF", url="http://example.com/tdf2", season="2025-2026",
+                               competition_type="tdf"))
+    await db_session.commit()
+    token = await _token(oauth_provider, admin_user[0])
+    page = tool_json(await call(mcp_http, token, "list_competitions", competition_type="TDF"))
+    assert page["total"] == 1 and page["items"][0]["name"] == "TDF"

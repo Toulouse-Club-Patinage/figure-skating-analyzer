@@ -144,7 +144,8 @@ def register_tools(server: MCPServer) -> None:
         rows = await api_get("/api/competitions/", {"season": season, "club": club,
                                                     "my_club": "true" if my_club else None})
         if competition_type:
-            rows = [r for r in rows if r.get("competition_type") == competition_type]
+            wanted = competition_type.strip().lower()
+            rows = [r for r in rows if (r.get("competition_type") or "").lower() == wanted]
         return _page(rows, limit)
 
     @server.tool(annotations=READ_ONLY)
@@ -171,8 +172,11 @@ def register_tools(server: MCPServer) -> None:
         référence France Clubs reposent sur le programme libre (FS) uniquement.
         Les éléments détaillés sont omis (voir get_score_elements).
         """
+        segment = (segment or "").strip() or None
         if segment:
-            segment = _SEGMENT_ALIASES.get(segment.strip().lower(), segment.strip().upper())
+            segment = _SEGMENT_ALIASES.get(segment.lower(), segment.upper())
+            if segment not in ("FS", "SP"):
+                raise ToolError("Segment inconnu : utilisez FS (libre) ou SP (court).")
         rows = await api_get("/api/scores/", {"competition_id": competition_id, "category": category,
                                               "segment": segment})
         return _page(rows, limit, _UI_ONLY_KEYS | {"elements", "components"})
@@ -185,7 +189,10 @@ def register_tools(server: MCPServer) -> None:
         par défaut le 31 décembre de la première année de la saison. Règle du Book France
         Clubs (chap. 4-E-1) : le Book parle de score moyen, alors que le calcul peut aussi
         donner la médiane (voir `rules` dans le résultat et le glossaire). Les blocs A/B des
-        TDF ne sont pas distingués. Réservé à l'encadrement du club (refusé aux comptes skater).
+        TDF ne sont pas distingués. Le résultat contient aussi `excluded` (scores écartés, avec
+        leur `reason` : « catégorie sans clé France Clubs », « sans date », « niveau non reconnu »)
+        et `untyped_competitions` (compétitions de la saison sans type reconnu mais avec des
+        programmes libres : données possiblement perdues, à signaler). Réservé à l'encadrement du club (refusé aux comptes skater).
         """
         return _slim(await api_get("/api/stats/france-clubs-reference", {"season": season, "until": until}))
 

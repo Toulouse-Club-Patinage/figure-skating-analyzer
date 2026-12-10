@@ -132,3 +132,70 @@ async def test_route_rejects_skater(client: AsyncClient, skater_token, reader_to
     bad = await client.get("/api/stats/france-clubs-reference?season=2026",
                            headers={"Authorization": f"Bearer {reader_token}"})
     assert bad.status_code == 400
+
+
+async def _skater(db_session):
+    skater = Skater(first_name="A", last_name="B", club="TC")
+    db_session.add(skater)
+    await db_session.flush()
+    return skater
+
+
+@pytest.mark.asyncio
+async def test_undated_score_excluded(db_session):
+    c = Competition(name="TF nodate", url="http://t/nodate", date=None, season=SEASON, competition_type="tf")
+    other = Competition(name="TF dated", url="http://t/dated", date=date(2026, 11, 1), season=SEASON,
+                        competition_type="tf")
+    db_session.add_all([c, other])
+    skater = await _skater(db_session)
+    await db_session.flush()
+    common = dict(skater_id=skater.id, segment="FS", category="Fed Novice Homme", total_score=30.0,
+                  skating_level="Fédéral", age_group="Novice", gender="Homme")
+    db_session.add(Score(competition_id=c.id, **common))
+    db_session.add(Score(competition_id=other.id, **common))
+    # hors division reconnue : ne doit pas apparaître dans excluded
+    db_session.add(Score(competition_id=c.id, skater_id=skater.id, segment="FS", category="Adulte X",
+                         total_score=5.0, skating_level="Adulte Bronze", gender="Femme"))
+    await db_session.commit()
+    r = await compute_reference_scores(db_session, SEASON, UNTIL)
+    assert _case(r, "Novices messieurs", "D2")["count"] == 1
+    undated = [e for e in r["excluded"] if e["reason"] == "sans date"]
+    assert len(undated) == 1 and undated[0]["competition_id"] == c.id and undated[0]["count"] == 1
+    assert not any("Adulte" in (e["category"] or "") for e in r["excluded"])
+
+
+@pytest.mark.asyncio
+async def test_unrecognised_level_and_untyped_competitions(db_session):
+    tf = Competition(name="TF", url="http://t/tf", date=date(2026, 11, 1), season=SEASON, competition_type="tf")
+    untyped = Competition(name="Mystère", url="http://t/untyped", date=date(2026, 11, 2), season=SEASON,
+                          competition_type=None)
+    untyped_sp = Competition(name="Sans FS", url="http://t/untyped2", date=date(2026, 11, 3), season=SEASON,
+                             competition_type=None)
+    db_session.add_all([tf, untyped, untyped_sp])
+    skater = await _skater(db_session)
+    await db_session.flush()
+    db_session.add(Score(competition_id=tf.id, skater_id=skater.id, segment="FS", category="Inconnu",
+                         total_score=20.0, skating_level=None))
+    db_session.add(Score(competition_id=tf.id, skater_id=skater.id, segment="FS", category="Adulte",
+                         total_score=20.0, skating_level="Adulte Bronze"))
+    for i in range(2):
+        db_session.add(Score(competition_id=untyped.id, skater_id=skater.id, segment="FS", category=f"X{i}",
+                             total_score=20.0, skating_level="Fédéral"))
+    db_session.add(Score(competition_id=untyped_sp.id, skater_id=skater.id, segment="SP", category="X",
+                         total_score=20.0))
+    await db_session.commit()
+    r = await compute_reference_scores(db_session, SEASON, UNTIL)
+    lvl = [e for e in r["excluded"] if e["reason"] == "niveau non reconnu"]
+    assert len(lvl) == 1 and lvl[0]["competition_id"] == tf.id and lvl[0]["count"] == 1
+    assert not any(e["category"] == "Adulte" for e in r["excluded"])
+    assert r["untyped_competitions"] == [
+        {"id": untyped.id, "name": "Mystère", "date": "2026-11-02", "fs_count": 2}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_route_invalid_until(client: AsyncClient, reader_token):
+    r = await client.get(f"/api/stats/france-clubs-reference?season={SEASON}&until=pas-une-date",
+                         headers={"Authorization": f"Bearer {reader_token}"})
+    assert r.status_code == 400
+    assert "Date limite invalide" in r.text

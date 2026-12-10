@@ -11,7 +11,7 @@ import statistics
 from collections import defaultdict
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.app_settings import AppSettings
@@ -22,9 +22,9 @@ from app.services.team_scoring import DEFAULT_MEDIANS, _build_median_key
 REGIONAL_LEVELS = ("R1", "R2", "R3 A", "R3 B", "R3 C")
 
 RULES_DESCRIPTION: dict[str, str] = {
-    "D1": "Compétitions Trophée de France (tdf), niveau National, programme libre.",
+    "D1": "Compétitions Tournoi de France (TDF, code tdf), niveau National, programme libre.",
     "D2": (
-        "Compétitions Trophée Fédéral (tf), niveau Fédéral, programme libre, "
+        "Compétitions Tournoi fédéral (TF, code tf), niveau Fédéral, programme libre, "
         "plus les R1 de catégorie Minime des compétitions régionales (cr)."
     ),
     "D3": (
@@ -35,6 +35,8 @@ RULES_DESCRIPTION: dict[str, str] = {
 
 _SEASON_PATTERN = re.compile(r"^(\d{4})-(\d{4})$")
 _NO_KEY_REASON = "catégorie sans clé France Clubs"
+_NO_DATE_REASON = "sans date"
+_NO_LEVEL_REASON = "niveau non reconnu"
 
 
 def division_for(
@@ -78,7 +80,19 @@ async def compute_reference_scores(session: AsyncSession, season: str, until: da
 
     totals: dict[tuple[str, str], list[float]] = defaultdict(list)
     per_competition: dict[tuple[str, str], dict[int, dict]] = defaultdict(dict)
-    excluded: dict[tuple[str, int], dict] = {}
+    excluded: dict[tuple[str, int, str], dict] = {}
+
+    def exclude(score: Score, competition: Competition, reason: str) -> None:
+        entry = excluded.setdefault(
+            (score.category or "", competition.id, reason),
+            {
+                "category": score.category,
+                "competition_id": competition.id,
+                "count": 0,
+                "reason": reason,
+            },
+        )
+        entry["count"] += 1
 
     for score, competition in rows:
         score_date = score.event_date or competition.date
@@ -86,19 +100,15 @@ async def compute_reference_scores(session: AsyncSession, season: str, until: da
             continue
         division = division_for(competition.competition_type, score.skating_level, score.age_group)
         if division is None:
+            if score.skating_level is None:
+                exclude(score, competition, _NO_LEVEL_REASON)
+            continue
+        if score_date is None:
+            exclude(score, competition, _NO_DATE_REASON)
             continue
         key = _build_median_key(score.category, score.age_group, score.gender)
         if key is None:
-            entry = excluded.setdefault(
-                (score.category or "", competition.id),
-                {
-                    "category": score.category,
-                    "competition_id": competition.id,
-                    "count": 0,
-                    "reason": _NO_KEY_REASON,
-                },
-            )
-            entry["count"] += 1
+            exclude(score, competition, _NO_KEY_REASON)
             continue
         totals[(key, division)].append(score.total_score)
         comp_entry = per_competition[(key, division)].setdefault(
@@ -129,10 +139,33 @@ async def compute_reference_scores(session: AsyncSession, season: str, until: da
             "competitions": list(per_competition[(key, division)].values()),
         })
 
+    untyped_stmt = (
+        select(Competition, func.count(Score.id))
+        .join(Score, Score.competition_id == Competition.id)
+        .where(
+            Competition.season == season,
+            Competition.competition_type.is_(None),
+            Score.segment == "FS",
+            Score.total_score.isnot(None),
+        )
+        .group_by(Competition.id)
+        .order_by(Competition.id)
+    )
+    untyped_competitions = [
+        {
+            "id": comp.id,
+            "name": comp.name,
+            "date": comp.date.isoformat() if comp.date else None,
+            "fs_count": fs_count,
+        }
+        for comp, fs_count in (await session.execute(untyped_stmt)).all()
+    ]
+
     return {
         "season": season,
         "until": until.isoformat(),
         "rules": RULES_DESCRIPTION,
         "categories": categories,
         "excluded": list(excluded.values()),
+        "untyped_competitions": untyped_competitions,
     }
