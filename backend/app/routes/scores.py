@@ -42,6 +42,7 @@ async def list_scores(
     competition_id: Optional[int] = None,
     skater_id: Optional[int] = None,
     segment: Optional[str] = None,
+    category: Optional[str] = None,
 ) -> list[dict]:
     stmt = (
         select(Score)
@@ -54,6 +55,8 @@ async def list_scores(
         stmt = stmt.where(Score.skater_id == skater_id)
     if segment is not None:
         stmt = stmt.where(Score.segment == segment.upper())
+    if category is not None:
+        stmt = stmt.where(Score.category == category)
 
     allowed, restrict = await _skater_scope(request, session, competition_id)
     if restrict:
