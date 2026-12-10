@@ -199,3 +199,28 @@ async def test_route_invalid_until(client: AsyncClient, reader_token):
                          headers={"Authorization": f"Bearer {reader_token}"})
     assert r.status_code == 400
     assert "Date limite invalide" in r.text
+
+
+async def test_junior_senior_counts_in_both(db_session):
+    """Une catégorie régionale Junior-Senior compte à la fois en Juniors et en Seniors."""
+    cr = Competition(name="CR JS", url="http://t/crjs", date=date(2026, 10, 1), season=SEASON, competition_type="cr")
+    skater = Skater(first_name="J", last_name="S", club="TC")
+    db_session.add_all([cr, skater])
+    await db_session.flush()
+    for i, total in enumerate((30.0, 40.0)):
+        other = Skater(first_name=f"J{i}", last_name="S", club="TC")
+        db_session.add(other)
+        await db_session.flush()
+        db_session.add(Score(competition_id=cr.id, skater_id=other.id, segment="FS",
+                             category="R1 Junior-Senior Femme", total_score=total,
+                             skating_level="R1", age_group="Junior-Senior", gender="Femme"))
+    await db_session.commit()
+
+    result = await compute_reference_scores(db_session, SEASON, UNTIL)
+
+    for key in ("Juniors dames", "Seniors dames"):
+        case = _case(result, key, "D3")
+        assert case["count"] == 2
+        assert case["mean"] == 35.0
+        assert case["competitions"][0]["count"] == 2
+    assert not [e for e in result["excluded"] if e["category"] == "R1 Junior-Senior Femme"]

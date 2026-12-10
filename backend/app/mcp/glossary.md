@@ -39,7 +39,8 @@
   référence de sa catégorie).
 - Divisions (Book CSNPA chap. 4-E-1) : D1 = Tournoi de France (TDF, niveau National) ;
   D2 = Tournoi fédéral (TF, niveau Fédéral) et R1 Minime des régionales ; D3 = régionales
-  R1 (hors Minime), R2, R3 A/B/C.
+  R1 (hors Minime), R2, R3 A/B/C. Une catégorie régionale Junior-Senior compte à la
+  fois pour les Juniors et pour les Seniors.
 - Le Book parle de score **moyen** ; le calcul fournit moyenne et médiane (la médiane
   est moins sensible aux valeurs extrêmes). Les blocs A/B des TDF ne sont pas distingués.
 

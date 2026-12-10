@@ -29,7 +29,7 @@ RULES_DESCRIPTION: dict[str, str] = {
     ),
     "D3": (
         "Compétitions régionales (cr), niveaux R1 (sauf Minime), R2, R3 A, R3 B et R3 C, "
-        "programme libre."
+        "programme libre. Une catégorie Junior-Senior compte à la fois en Juniors et en Seniors."
     ),
 }
 
@@ -52,6 +52,15 @@ def division_for(
             return "D2"
         return "D3"
     return None
+
+
+def reference_keys(category: str | None, age_group: str | None, gender: str | None) -> list[str]:
+    """Clés de référence d'un score : une catégorie Junior-Senior compte en Juniors et en Seniors."""
+    if age_group == "Junior-Senior":
+        ages = ("Junior", "Senior")
+    else:
+        ages = (age_group,)
+    return [k for k in (_build_median_key(category, a, gender) for a in ages) if k is not None]
 
 
 def default_until(season: str) -> date:
@@ -106,21 +115,22 @@ async def compute_reference_scores(session: AsyncSession, season: str, until: da
         if score_date is None:
             exclude(score, competition, _NO_DATE_REASON)
             continue
-        key = _build_median_key(score.category, score.age_group, score.gender)
-        if key is None:
+        keys = reference_keys(score.category, score.age_group, score.gender)
+        if not keys:
             exclude(score, competition, _NO_KEY_REASON)
             continue
-        totals[(key, division)].append(score.total_score)
-        comp_entry = per_competition[(key, division)].setdefault(
-            competition.id,
-            {
-                "id": competition.id,
-                "name": competition.name,
-                "date": competition.date.isoformat() if competition.date else None,
-                "count": 0,
-            },
-        )
-        comp_entry["count"] += 1
+        for key in keys:
+            totals[(key, division)].append(score.total_score)
+            comp_entry = per_competition[(key, division)].setdefault(
+                competition.id,
+                {
+                    "id": competition.id,
+                    "name": competition.name,
+                    "date": competition.date.isoformat() if competition.date else None,
+                    "count": 0,
+                },
+            )
+            comp_entry["count"] += 1
 
     order = {key: i for i, key in enumerate(DEFAULT_MEDIANS)}
     categories = []
