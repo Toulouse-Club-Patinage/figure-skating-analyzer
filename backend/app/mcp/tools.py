@@ -25,6 +25,7 @@ MAX_IMPORT_URLS = 20
 MAX_LIMIT = 200
 DEFAULT_LIMIT = 50
 _UI_ONLY_KEYS = frozenset({"pdf_url", "pdf_path"})
+_SEGMENT_ALIASES = {"libre": "FS", "court": "SP"}
 GLOSSARY = (Path(__file__).parent / "glossary.md").read_text(encoding="utf-8")
 
 
@@ -135,16 +136,65 @@ def register_tools(server: MCPServer) -> None:
 
     @server.tool(annotations=READ_ONLY)
     async def list_competitions(season: str | None = None, club: str | None = None, my_club: bool = False,
-                                limit: int = DEFAULT_LIMIT) -> dict:
-        """Compétitions importées (nom, dates, lieu, type), filtrables par saison ou club."""
+                                competition_type: str | None = None, limit: int = DEFAULT_LIMIT) -> dict:
+        """Compétitions importées (nom, dates, lieu, type), filtrables par saison, club ou type.
+
+        `competition_type` : code du type de compétition (ex. tdf, tf, cr).
+        """
         rows = await api_get("/api/competitions/", {"season": season, "club": club,
                                                     "my_club": "true" if my_club else None})
+        if competition_type:
+            wanted = competition_type.strip().lower()
+            rows = [r for r in rows if (r.get("competition_type") or "").lower() == wanted]
         return _page(rows, limit)
 
     @server.tool(annotations=READ_ONLY)
     async def get_competition(competition_id: int) -> dict:
-        """Détail d'une compétition et de ses catégories."""
+        """Détail d'une compétition (dates, lieu, type). Pour ses catégories : list_competition_categories."""
         return _slim(await api_get(f"/api/competitions/{competition_id}"))
+
+    @server.tool(annotations=READ_ONLY)
+    async def list_competition_categories(competition_id: int) -> list[dict]:
+        """Catégories d'une compétition (niveau, âge, sexe, segments, nombre de patineurs).
+
+        Copier le nom exact pour list_category_scores.
+        """
+        return _slim(await api_get(f"/api/competitions/{competition_id}/categories"))
+
+    @server.tool(annotations=READ_ONLY)
+    async def list_category_scores(competition_id: int, category: str, segment: str | None = None,
+                                   limit: int = DEFAULT_LIMIT) -> dict:
+        """Scores des patineurs d'une catégorie d'une compétition (TES, PCS, total, rang).
+
+        `category` : nom exact tel que renvoyé par list_competition_categories.
+        `segment` : FS = programme libre, SP = programme court (alias « libre » / « court »,
+        sans distinction de casse) ; sans valeur, tous les segments. Les scores de
+        référence France Clubs reposent sur le programme libre (FS) uniquement.
+        Les éléments détaillés sont omis (voir get_score_elements).
+        """
+        segment = (segment or "").strip() or None
+        if segment:
+            segment = _SEGMENT_ALIASES.get(segment.lower(), segment.upper())
+            if segment not in ("FS", "SP"):
+                raise ToolError("Segment inconnu : utilisez FS (libre) ou SP (court).")
+        rows = await api_get("/api/scores/", {"competition_id": competition_id, "category": category,
+                                              "segment": segment})
+        return _page(rows, limit, _UI_ONLY_KEYS | {"elements", "components"})
+
+    @server.tool(annotations=READ_ONLY)
+    async def france_clubs_reference_scores(season: str, until: str | None = None) -> dict:
+        """Scores de référence France Clubs par division et catégorie (programme libre uniquement).
+
+        `season` au format 2025-2026 ; `until` (AAAA-MM-JJ) : date limite des scores retenus,
+        par défaut le 31 décembre de la première année de la saison. Règle du Book France
+        Clubs (chap. 4-E-1) : le Book parle de score moyen, alors que le calcul peut aussi
+        donner la médiane (voir `rules` dans le résultat et le glossaire). Les blocs A/B des
+        TDF ne sont pas distingués. Le résultat contient aussi `excluded` (scores écartés, avec
+        leur `reason` : « catégorie sans clé France Clubs », « sans date », « niveau non reconnu »)
+        et `untyped_competitions` (compétitions de la saison sans type reconnu mais avec des
+        programmes libres : données possiblement perdues, à signaler). Réservé à l'encadrement du club (refusé aux comptes skater).
+        """
+        return _slim(await api_get("/api/stats/france-clubs-reference", {"season": season, "until": until}))
 
     @server.tool(annotations=READ_ONLY)
     async def get_score_elements(score_id: int) -> list[dict]:

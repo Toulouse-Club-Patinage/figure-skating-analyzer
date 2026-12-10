@@ -31,6 +31,18 @@
 - **France Clubs** : compétition par équipes ; `team-scores` donne les points
   d'équipe calculés à partir des médianes par catégorie.
 
+## France Clubs : score de référence
+- Pour chaque catégorie et division, le score de référence est calculé sur les
+  **programmes libres (FS)** de la saison jusqu'à une date limite (31 décembre par défaut) ;
+  outil `france_clubs_reference_scores`.
+- Points d'une équipe : `10 × score / référence` (score du patineur rapporté au score de
+  référence de sa catégorie).
+- Divisions (Book CSNPA chap. 4-E-1) : D1 = Tournoi de France (TDF, niveau National) ;
+  D2 = Tournoi fédéral (TF, niveau Fédéral) et R1 Minime des régionales ; D3 = régionales
+  R1 (hors Minime), R2, R3 A/B/C.
+- Le Book parle de score **moyen** ; le calcul fournit moyenne et médiane (la médiane
+  est moins sensible aux valeurs extrêmes). Les blocs A/B des TDF ne sont pas distingués.
+
 ## Conseils d'analyse
 - Comparez des scores **à catégorie égale** : les barèmes et programmes imposés
   diffèrent d'un niveau à l'autre.

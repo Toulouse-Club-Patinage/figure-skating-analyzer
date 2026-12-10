@@ -2,10 +2,12 @@
 
 import statistics
 from collections import defaultdict
+from datetime import date
 from typing import Optional
 
 from litestar import Request, Router, get
 from litestar.di import Provide
+from litestar.exceptions import ClientException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -19,6 +21,7 @@ from app.models.score import Score
 from app.models.skater import Skater
 from app.services.element_classifier import classify_element, extract_jump_type, extract_level
 from app.services.competition_analysis import compute_competition_club_analysis
+from app.services.france_clubs_reference import compute_reference_scores, default_until
 
 
 async def _get_club_short(session: AsyncSession, club: Optional[str]) -> Optional[str]:
@@ -276,8 +279,28 @@ async def competition_club_analysis(
     return await compute_competition_club_analysis(session, competition_id, club_short)
 
 
+@get("/france-clubs-reference")
+async def france_clubs_reference(
+    request: Request,
+    session: AsyncSession,
+    season: str,
+    until: Optional[str] = None,
+) -> dict:
+    reject_skater_role(request)
+    try:
+        until_date = default_until(season)
+    except ValueError:
+        raise ClientException(status_code=400, detail="Saison invalide : format attendu AAAA-AAAA.")
+    if until:
+        try:
+            until_date = date.fromisoformat(until)
+        except ValueError:
+            raise ClientException(status_code=400, detail="Date limite invalide : format attendu AAAA-MM-JJ.")
+    return await compute_reference_scores(session, season, until_date)
+
+
 router = Router(
     path="/api/stats",
-    route_handlers=[progression_ranking, benchmarks, element_mastery, competition_club_analysis],
+    route_handlers=[progression_ranking, benchmarks, element_mastery, competition_club_analysis, france_clubs_reference],
     dependencies={"session": Provide(get_session)},
 )

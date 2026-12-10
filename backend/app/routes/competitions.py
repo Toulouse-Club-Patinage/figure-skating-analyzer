@@ -12,6 +12,7 @@ from app.auth.guards import require_admin, visible_competition_ids
 from app.database import get_session
 from app.models.competition import Competition
 from app.models.category_result import CategoryResult
+from app.models.score import Score
 from app.models.skater import Skater
 from app.models.app_settings import AppSettings
 
@@ -85,6 +86,47 @@ async def get_competition(competition_id: int, request: Request, session: AsyncS
     if not comp:
         raise NotFoundException(f"Competition {competition_id} not found")
     return competition_to_dict(comp)
+
+
+@get("/{competition_id:int}/categories")
+async def list_competition_categories(
+    competition_id: int, request: Request, session: AsyncSession
+) -> list[dict]:
+    """Catégories d'une compétition, avec segments disponibles et nombre de patineurs."""
+    visible = await visible_competition_ids(request, session)
+    if visible is not None and competition_id not in visible:
+        raise PermissionDeniedException("You do not have access to this competition")
+    if not await session.get(Competition, competition_id):
+        raise NotFoundException(f"Competition {competition_id} not found")
+    rows = await session.execute(
+        select(Score).where(Score.competition_id == competition_id, Score.category.is_not(None))
+    )
+    groups: dict[str, dict] = {}
+    for s in rows.scalars():
+        g = groups.setdefault(
+            s.category,
+            {
+                "category": s.category,
+                "skating_level": s.skating_level,
+                "age_group": s.age_group,
+                "gender": s.gender,
+                "segments": set(),
+                "skaters": set(),
+            },
+        )
+        g["segments"].add(s.segment)
+        g["skaters"].add(s.skater_id)
+    return [
+        {
+            "category": g["category"],
+            "skating_level": g["skating_level"],
+            "age_group": g["age_group"],
+            "gender": g["gender"],
+            "segments": sorted(g["segments"]),
+            "skater_count": len(g["skaters"]),
+        }
+        for g in sorted(groups.values(), key=lambda g: g["category"])
+    ]
 
 
 @post("/")
@@ -334,6 +376,7 @@ router = Router(
         list_competitions,
         list_seasons,
         get_competition,
+        list_competition_categories,
         create_competition,
         update_competition,
         delete_competition,

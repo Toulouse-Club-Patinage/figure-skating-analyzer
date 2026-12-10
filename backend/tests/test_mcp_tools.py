@@ -11,7 +11,8 @@ EXPECTED_TOOLS = {
     "get_skater_elements", "get_skater_category_results", "get_skater_seasons", "list_seasons",
     "list_competitions", "get_competition", "get_score_elements", "get_team_scores",
     "club_progression_ranking", "club_benchmarks", "club_element_mastery", "competition_club_analysis",
-    "get_import_job", "import_competitions",
+    "get_import_job", "import_competitions", "list_competition_categories", "list_category_scores",
+    "france_clubs_reference_scores",
 }
 WRITE_TOOLS = {"import_competitions"}
 
@@ -24,9 +25,12 @@ async def scored(db_session, skater_user_with_skater):
     db_session.add_all([other, comp])
     await db_session.flush()
     s1 = Score(competition_id=comp.id, skater_id=linked.id, segment="FS", total_score=40.5,
-               elements=[{"name": "2A", "goe": 0.5}], pdf_path="/nowhere.pdf")
-    s2 = Score(competition_id=comp.id, skater_id=other.id, segment="FS", total_score=38.0, elements=[])
-    db_session.add_all([s1, s2])
+               category="R1 Minime Femme", elements=[{"name": "2A", "goe": 0.5}], pdf_path="/nowhere.pdf")
+    s2 = Score(competition_id=comp.id, skater_id=other.id, segment="FS", total_score=38.0,
+               category="R1 Minime Femme", elements=[])
+    sp = Score(competition_id=comp.id, skater_id=other.id, segment="SP", total_score=20.0,
+               category="R1 Minime Femme", elements=[])
+    db_session.add_all([s1, s2, sp])
     await db_session.commit()
     return comp, linked, other, s1, s2
 
@@ -103,3 +107,99 @@ async def test_limit_is_capped(mcp_http, oauth_provider, admin_user, scored):
     token = await _token(oauth_provider, admin_user[0])
     page = tool_json(await call(mcp_http, token, "search_skaters", query="", limit=1))
     assert page["returned"] == 1 and page["total"] >= 2
+
+
+async def test_list_competition_categories_tool(mcp_http, oauth_provider, admin_user, scored):
+    token = await _token(oauth_provider, admin_user[0])
+    rows = tool_json(await call(mcp_http, token, "list_competition_categories", competition_id=scored[0].id))
+    assert len(rows) == 1
+    assert rows[0]["skater_count"] == 2
+
+
+async def test_list_category_scores_tool(mcp_http, oauth_provider, admin_user, scored):
+    token = await _token(oauth_provider, admin_user[0])
+    page = tool_json(await call(mcp_http, token, "list_category_scores", competition_id=scored[0].id,
+                                category="R1 Minime Femme", segment="FS"))
+    assert page["total"] == 2
+    assert all("elements" not in r and "pdf_url" not in r for r in page["items"])
+
+
+async def test_list_category_scores_segment_alias(mcp_http, oauth_provider, admin_user, scored):
+    token = await _token(oauth_provider, admin_user[0])
+    kwargs = {"competition_id": scored[0].id, "category": "R1 Minime Femme"}
+    libre = tool_json(await call(mcp_http, token, "list_category_scores", segment="libre", **kwargs))
+    assert libre["total"] == 2 and {r["segment"] for r in libre["items"]} == {"FS"}
+    court = tool_json(await call(mcp_http, token, "list_category_scores", segment="Court", **kwargs))
+    assert {r["segment"] for r in court["items"]} == {"SP"}
+    assert tool_json(await call(mcp_http, token, "list_category_scores", **kwargs))["total"] == 3
+
+
+async def test_list_category_scores_skater_scope(mcp_http, oauth_provider, skater_user_with_skater, db_session,
+                                                 scored):
+    user, _, _ = skater_user_with_skater
+    other_comp = Competition(name="Autre", url="http://example.com/other", season="2025-2026")
+    db_session.add(other_comp)
+    await db_session.flush()
+    bob = scored[2]
+    db_session.add(Score(competition_id=other_comp.id, skater_id=bob.id, segment="FS", total_score=30.0,
+                         category="R1 Minime Femme", elements=[]))
+    await db_session.commit()
+    token = await _token(oauth_provider, user)
+    page = tool_json(await call(mcp_http, token, "list_category_scores", competition_id=other_comp.id,
+                                category="R1 Minime Femme"))
+    assert page["total"] == 0
+
+
+async def test_france_clubs_reference_tool(mcp_http, oauth_provider, reader_user, scored):
+    token = await _token(oauth_provider, reader_user[0])
+    result = tool_json(await call(mcp_http, token, "france_clubs_reference_scores", season="2025-2026"))
+    assert "categories" in result and "rules" in result
+
+
+async def test_france_clubs_reference_tool_skater(mcp_http, oauth_provider, skater_user_with_skater, scored):
+    token = await _token(oauth_provider, skater_user_with_skater[0])
+    result = await call(mcp_http, token, "france_clubs_reference_scores", season="2025-2026")
+    assert result["isError"] is True
+    assert "Accès refusé" in result["content"][0]["text"]
+
+
+async def test_list_competitions_type_filter(mcp_http, oauth_provider, admin_user, db_session, scored):
+    db_session.add(Competition(name="TDF", url="http://example.com/tdf", season="2025-2026",
+                               competition_type="tdf"))
+    await db_session.commit()
+    token = await _token(oauth_provider, admin_user[0])
+    page = tool_json(await call(mcp_http, token, "list_competitions", competition_type="tdf"))
+    assert page["total"] == 1 and page["items"][0]["name"] == "TDF"
+
+
+async def test_france_clubs_reference_invalid_season_message(mcp_http, oauth_provider, reader_user, scored):
+    token = await _token(oauth_provider, reader_user[0])
+    result = await call(mcp_http, token, "france_clubs_reference_scores", season="2026")
+    assert result["isError"] is True
+    assert "Saison invalide" in result["content"][0]["text"]
+
+
+@pytest.mark.parametrize("segment", ["free", "  X  "])
+async def test_list_category_scores_unknown_segment(mcp_http, oauth_provider, admin_user, scored, segment):
+    token = await _token(oauth_provider, admin_user[0])
+    result = await call(mcp_http, token, "list_category_scores", competition_id=scored[0].id,
+                        category="R1 Minime Femme", segment=segment)
+    assert result["isError"] is True
+    assert "Segment inconnu" in result["content"][0]["text"]
+
+
+async def test_list_category_scores_blank_segment_means_all(mcp_http, oauth_provider, admin_user, scored):
+    token = await _token(oauth_provider, admin_user[0])
+    page = tool_json(await call(mcp_http, token, "list_category_scores", competition_id=scored[0].id,
+                                category="R1 Minime Femme", segment="  "))
+    assert page["total"] == 3
+
+
+async def test_list_competitions_type_filter_case_insensitive(mcp_http, oauth_provider, admin_user, db_session,
+                                                               scored):
+    db_session.add(Competition(name="TDF", url="http://example.com/tdf2", season="2025-2026",
+                               competition_type="tdf"))
+    await db_session.commit()
+    token = await _token(oauth_provider, admin_user[0])
+    page = tool_json(await call(mcp_http, token, "list_competitions", competition_type="TDF"))
+    assert page["total"] == 1 and page["items"][0]["name"] == "TDF"

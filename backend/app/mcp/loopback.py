@@ -31,8 +31,10 @@ ALLOWED_PATHS = tuple(re.compile(p) for p in (
     r"^/api/competitions/seasons$",
     r"^/api/competitions/\d+$",
     r"^/api/competitions/\d+/team-scores$",
+    r"^/api/competitions/\d+/categories$",
+    r"^/api/scores/$",
     r"^/api/scores/\d+/elements$",
-    r"^/api/stats/(progression-ranking|benchmarks|element-mastery|competition-club-analysis)$",
+    r"^/api/stats/(progression-ranking|benchmarks|element-mastery|competition-club-analysis|france-clubs-reference)$",
     r"^/api/jobs/[0-9a-f]{12}$",
 ))
 
@@ -100,6 +102,16 @@ async def _call(method: str, path: str, *, params: dict | None = None, json: dic
                         "(réservé à l'encadrement du club ou à d'autres patineurs).")
     if response.status_code == 404:
         raise ToolError("Introuvable.")
+    if response.status_code == 400:
+        detail = None
+        try:
+            body = response.json()
+            detail = body.get("detail") if isinstance(body, dict) else None
+        except ValueError:
+            pass
+        if isinstance(detail, str) and detail:
+            raise ToolError(f"Requête invalide : {detail}")
+        raise ToolError("Requête invalide (400).")
     if response.status_code >= 400:
         raise ToolError(f"Erreur SkateLab ({response.status_code}).")
     return response.json()
