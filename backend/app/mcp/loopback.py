@@ -31,8 +31,10 @@ ALLOWED_PATHS = tuple(re.compile(p) for p in (
     r"^/api/competitions/seasons$",
     r"^/api/competitions/\d+$",
     r"^/api/competitions/\d+/team-scores$",
+    r"^/api/competitions/\d+/categories$",
+    r"^/api/scores/$",
     r"^/api/scores/\d+/elements$",
-    r"^/api/stats/(progression-ranking|benchmarks|element-mastery|competition-club-analysis)$",
+    r"^/api/stats/(progression-ranking|benchmarks|element-mastery|competition-club-analysis|france-clubs-reference)$",
     r"^/api/jobs/[0-9a-f]{12}$",
 ))
 
