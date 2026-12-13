@@ -56,6 +56,8 @@ def _validated_rules(data: dict) -> dict:
         elif name == "engaged_divisions":
             if not isinstance(value, (list, tuple)) or any(d not in DIVISIONS for d in value):
                 raise ValueError("Divisions engagées : seules D1, D2 et D3 sont possibles.")
+            if not value:
+                raise ValueError("Au moins une division doit être engagée.")
             out[name] = [d for d in DIVISIONS if d in value]
         elif name == "reliability_threshold":
             if not _is_int(value) or value < 1:
@@ -152,8 +154,10 @@ def _validated_skater_setting(data: dict) -> dict:
             if value is not None and value not in LEVELS:
                 raise ValueError(f"Niveau inconnu : {value!r} (N, F, R ou R3).")
         elif name == "d1_exception":
-            if not isinstance(value, bool):
-                raise ValueError("L'exception D1 doit valoir vrai ou faux.")
+            if value is None:
+                value = False  # null = retour au défaut
+            elif not isinstance(value, bool):
+                raise ValueError("L'exception D1 doit valoir vrai, faux ou null.")
         else:
             raise ValueError(f"Réglage inconnu : {name!r}.")
         out[name] = value

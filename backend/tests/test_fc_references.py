@@ -132,6 +132,7 @@ async def test_set_rules(db_session):
     {"max_upgrade": "1"},
     {"engaged_divisions": ["D4"]},
     {"engaged_divisions": "D1"},
+    {"engaged_divisions": []},
     {"reliability_threshold": 0},
     {"allow_r3_in_d1": "oui"},
     {"inconnue": 1},
@@ -170,14 +171,18 @@ async def test_upsert_skater_setting(db_session):
     assert row2.id == row.id
     assert row2.score_override is None and row2.age_category_override == "Novice"
     assert row2.included is False
-    assert (await settings_store.skater_settings(db_session, SEASON)) == {sk.id: row2}
+    row3 = await settings_store.upsert_skater_setting(db_session, SEASON, sk.id, {"d1_exception": True})
+    assert row3.d1_exception is True
+    row4 = await settings_store.upsert_skater_setting(db_session, SEASON, sk.id, {"d1_exception": None})
+    assert row4.d1_exception is False
+    assert (await settings_store.skater_settings(db_session, SEASON)) == {sk.id: row4}
     assert (await settings_store.skater_settings(db_session, "2025-2026")) == {}
 
 
 @pytest.mark.parametrize("data", [
     {"age_category_override": "Adulte"}, {"gender_override": "X"},
     {"level_override": "R2"}, {"score_override": -3}, {"score_override": "abc"},
-    {"d1_exception": None}, {"inconnu": 1},
+    {"d1_exception": "oui"}, {"inconnu": 1},
 ])
 async def test_upsert_skater_setting_invalide(db_session, data):
     sk = Skater(first_name="Bob", last_name="FICTIF")
