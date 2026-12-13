@@ -1160,7 +1160,7 @@ export interface FcScenarioSummary {
   id: number;
   name: string;
   created_by_name: string | null;
-  updated_at: string;
+  updated_at: string | null;
   total: number;
   divisions: Record<string, number>;
   errors: number;
@@ -1169,8 +1169,10 @@ export interface FcScenarioSummary {
 export interface FcScenario {
   id: number;
   name: string;
+  created_by_name: string | null;
+  updated_at: string | null;
   payload: FcScenarioPayload;
-  evaluation: FcEvaluation;
+  evaluation: FcEvaluateResult;
 }
 
 function fcPath(season: string, rest: string): string {
@@ -1760,8 +1762,9 @@ export const api = {
   },
   franceClubs: {
     references: (season: string) => request<FcReferences>(fcPath(season, "/references")),
+    /** Envoie seulement les cases modifiées (le serveur fusionne) ; renvoie toutes les cases. */
     setReferenceModes: (season: string, modes: FcReferenceModes) =>
-      request<unknown>(fcPath(season, "/references/modes"), {
+      request<FcReferences>(fcPath(season, "/references/modes"), {
         method: "PUT",
         body: JSON.stringify({ modes }),
       }),

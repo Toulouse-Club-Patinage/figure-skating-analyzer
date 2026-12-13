@@ -38,40 +38,46 @@ export function warningText(count: number, threshold: number): string {
   return `Calcul peu fiable : seulement ${count} score${s} de libre dans cette catégorie (seuil : ${threshold}).`;
 }
 
-function buildModes(
+/** Cases affichées : les couples sont hors périmètre v1. */
+export function visibleCells(cells: FcReferenceCell[]): FcReferenceCell[] {
+  return cells.filter((c) => !c.key.startsWith("Couples"));
+}
+
+/*
+ * Les bascules sont partagées entre entraîneurs et le serveur fusionne : on
+ * n'envoie que les cases modifiées, jamais la carte complète (elle écraserait
+ * les bascules posées entre-temps par quelqu'un d'autre).
+ */
+
+function changes(
   cells: FcReferenceCell[],
-  pick: (c: FcReferenceCell) => FcReferenceMode,
+  pick: (c: FcReferenceCell) => FcReferenceMode | null,
 ): FcReferenceModes {
   const out: FcReferenceModes = {};
   for (const c of cells) {
-    (out[c.key] ??= {})[c.division] = pick(c);
+    const mode = pick(c);
+    if (mode) (out[c.key] ??= {})[c.division] = mode;
   }
   return out;
 }
 
-/** Carte complète des modes actuellement appliqués. */
-export function modesFromCells(cells: FcReferenceCell[]): FcReferenceModes {
-  return buildModes(cells, (c) => c.mode);
+/** Une seule case. */
+export function singleChange(key: string, division: string, mode: FcReferenceMode): FcReferenceModes {
+  return { [key]: { [division]: mode } };
 }
 
-/** Carte complète avec une seule case modifiée. */
-export function withMode(
-  cells: FcReferenceCell[],
-  key: string,
-  division: string,
-  mode: FcReferenceMode,
-): FcReferenceModes {
-  return buildModes(cells, (c) => (c.key === key && c.division === division ? mode : c.mode));
-}
-
-/** « Tout en auto (cases fiables) » : auto là où le calcul est fiable, CSNPA ailleurs. */
+/** « Tout en auto (cases fiables) » : auto sur les seules cases fiables, les autres intactes. */
 export function allAutoReliable(cells: FcReferenceCell[]): FcReferenceModes {
-  return buildModes(cells, (c) => (canToggle(c) && c.reliable ? "auto" : "csnpa"));
+  return changes(cells, (c) => (canToggle(c) && c.reliable ? "auto" : null));
 }
 
-/** « Tout en CSNPA » : csnpa explicite partout (valable que le serveur fusionne ou remplace). */
+/** « Tout en CSNPA » : seulement les cases actuellement en auto. */
 export function allCsnpa(cells: FcReferenceCell[]): FcReferenceModes {
-  return buildModes(cells, () => "csnpa");
+  return changes(cells, (c) => (c.mode === "auto" ? "csnpa" : null));
+}
+
+export function isEmptyChange(modes: FcReferenceModes): boolean {
+  return Object.keys(modes).length === 0;
 }
 
 /** 44.391 → "44,39" ; null → "—". */

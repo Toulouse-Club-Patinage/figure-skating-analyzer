@@ -8,8 +8,11 @@ interface Props {
   override: number | null;
   max: number;
   disabled?: boolean;
-  /** Valeur ajustée à enregistrer, ou null pour revenir au calcul automatique. */
-  onCommit: (value: number | null) => void;
+  /**
+   * Valeur ajustée à enregistrer, ou null pour revenir au calcul automatique.
+   * En cas d'échec (promesse rejetée), le curseur revient à la valeur enregistrée.
+   */
+  onCommit: (value: number | null) => Promise<unknown>;
 }
 
 /**
@@ -26,11 +29,18 @@ export default function ScoreSlider({ autoScore, autoLabel, override, max, disab
     setTouched(false);
   }, [committed]);
 
+  const save = (v: number | null) => {
+    onCommit(v).catch(() => {
+      setValue(committed);
+      setTouched(false);
+    });
+  };
+
   const commit = () => {
     if (!touched || value == null) return;
     setTouched(false);
     const v = clampScore(value, max);
-    if (v !== committed) onCommit(v);
+    if (v !== committed) save(v);
     else setValue(committed);
   };
 
@@ -80,7 +90,7 @@ export default function ScoreSlider({ autoScore, autoLabel, override, max, disab
         title="Revenir au calcul automatique"
         aria-label="Revenir au calcul automatique"
         disabled={disabled}
-        onClick={() => onCommit(null)}
+        onClick={() => save(null)}
         className={`w-6 h-6 rounded-md bg-primary-container/40 text-primary text-sm leading-6 ${
           isAdjusted(override) && autoScore != null && !disabled ? "visible" : "invisible"
         }`}

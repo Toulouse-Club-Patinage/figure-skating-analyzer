@@ -6,10 +6,10 @@ import {
   canToggle,
   formatScore,
   groupReferenceRows,
-  modesFromCells,
   showWarning,
+  singleChange,
+  visibleCells,
   warningText,
-  withMode,
 } from "../referenceModes";
 
 function cell(key: string, division: string, over: Partial<FcReferenceCell> = {}): FcReferenceCell {
@@ -31,14 +31,23 @@ const cells: FcReferenceCell[] = [
   cell("Novices dames", "D2", { auto_count: 0, auto_mean: null, reliable: false }),
   cell("Novices dames", "D3", { auto_count: 3, reliable: false, mode: "auto", effective: 22.4 }),
   cell("Minimes dames", "D1", { mode: "auto", effective: 41.2 }),
+  cell("Minimes dames", "D2", { mode: "csnpa", reliable: true }),
 ];
+
+describe("visibleCells", () => {
+  it("masque les couples (hors périmètre v1)", () => {
+    const withCouples = [...cells, cell("Couples novices", "D1")];
+    expect(visibleCells(withCouples).map((c) => c.key)).not.toContain("Couples novices");
+    expect(visibleCells(withCouples)).toHaveLength(cells.length);
+  });
+});
 
 describe("groupReferenceRows", () => {
   it("regroupe par catégorie dans l'ordre d'apparition, une case par division", () => {
     const rows = groupReferenceRows(cells);
     expect(rows.map((r) => r.key)).toEqual(["Novices dames", "Minimes dames"]);
     expect(rows[0].cells.D3?.effective).toBe(22.4);
-    expect(rows[1].cells.D2).toBeUndefined();
+    expect(rows[1].cells.D3).toBeUndefined();
   });
 });
 
@@ -64,34 +73,28 @@ describe("bascule et avertissement", () => {
   });
 });
 
-describe("cartes de modes envoyées au serveur", () => {
-  it("modesFromCells reprend toutes les cases", () => {
-    expect(modesFromCells(cells)).toEqual({
-      "Novices dames": { D1: "csnpa", D2: "csnpa", D3: "auto" },
-      "Minimes dames": { D1: "auto" },
-    });
+describe("changements envoyés au serveur (seulement les cases modifiées)", () => {
+  it("singleChange : une seule case", () => {
+    expect(singleChange("Novices dames", "D1", "auto")).toEqual({ "Novices dames": { D1: "auto" } });
   });
 
-  it("withMode change une seule case et renvoie la carte complète", () => {
-    const m = withMode(cells, "Novices dames", "D1", "auto");
-    expect(m["Novices dames"]).toEqual({ D1: "auto", D2: "csnpa", D3: "auto" });
-    expect(m["Minimes dames"]).toEqual({ D1: "auto" });
-    // pas de mutation
-    expect(cells[0].mode).toBe("csnpa");
-  });
-
-  it("Tout en auto : seulement les cases fiables avec des scores", () => {
+  it("Tout en auto : seulement les cases fiables avec des scores, les autres intactes", () => {
     expect(allAutoReliable(cells)).toEqual({
-      "Novices dames": { D1: "auto", D2: "csnpa", D3: "csnpa" },
-      "Minimes dames": { D1: "auto" },
+      "Novices dames": { D1: "auto" },
+      "Minimes dames": { D1: "auto", D2: "auto" },
     });
   });
 
-  it("Tout en CSNPA : csnpa explicite partout", () => {
+  it("Tout en CSNPA : seulement les cases actuellement en auto", () => {
     expect(allCsnpa(cells)).toEqual({
-      "Novices dames": { D1: "csnpa", D2: "csnpa", D3: "csnpa" },
+      "Novices dames": { D3: "csnpa" },
       "Minimes dames": { D1: "csnpa" },
     });
+  });
+
+  it("rien à envoyer → objet vide", () => {
+    expect(allCsnpa([cells[0]])).toEqual({});
+    expect(allAutoReliable([cells[1]])).toEqual({});
   });
 });
 

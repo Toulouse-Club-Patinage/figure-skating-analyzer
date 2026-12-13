@@ -15,18 +15,24 @@ const selectCls =
 function SkaterRow({
   s,
   canWrite,
+  r3InD1Allowed,
   onUpdate,
 }: {
   s: FcSkater;
   canWrite: boolean;
-  onUpdate: (data: FcSkaterUpdate) => void;
+  /** Règle de saison « R3 en D1 » active : l'exception individuelle est inutile. */
+  r3InD1Allowed: boolean;
+  onUpdate: (data: FcSkaterUpdate) => Promise<unknown>;
 }) {
+  // L'erreur est affichée par la mutation ; la liste se recharge dans tous les cas.
+  const set = (data: FcSkaterUpdate) => {
+    onUpdate(data).catch(() => undefined);
+  };
   const ov = s.overrides ?? {};
   const ageOverride = ov.age_category_override ?? null;
   const genderOverride = ov.gender_override ?? null;
   const levelOverride = ov.level_override ?? null;
   const ageMissing = s.age_category == null;
-  const showGenderSelect = s.gender == null || genderOverride != null;
 
   return (
     <tr className="align-middle">
@@ -36,7 +42,7 @@ function SkaterRow({
           checked={s.included}
           disabled={!canWrite}
           aria-label={`Inclure ${s.name}`}
-          onChange={(e) => onUpdate({ included: e.target.checked })}
+          onChange={(e) => set({ included: e.target.checked })}
           className="rounded accent-primary"
         />
       </td>
@@ -56,7 +62,7 @@ function SkaterRow({
           value={ageOverride ?? ""}
           disabled={!canWrite}
           aria-label="Catégorie France Clubs"
-          onChange={(e) => onUpdate({ age_category_override: e.target.value || null })}
+          onChange={(e) => set({ age_category_override: e.target.value || null })}
           className={`${selectCls} ${ageMissing ? "bg-error-container text-error" : ""}`}
         >
           <option value="">
@@ -68,21 +74,19 @@ function SkaterRow({
             </option>
           ))}
         </select>{" "}
-        {showGenderSelect ? (
-          <select
-            value={genderOverride ?? ""}
-            disabled={!canWrite}
-            aria-label="Sexe"
-            onChange={(e) => onUpdate({ gender_override: (e.target.value || null) as FcGender | null })}
-            className={`${selectCls} ${s.gender == null ? "bg-error-container text-error" : ""}`}
-          >
-            <option value="">{s.gender == null ? "?" : "Auto"}</option>
-            <option value="F">F</option>
-            <option value="H">H</option>
-          </select>
-        ) : (
-          <span className="text-on-surface-variant">{s.gender}</span>
-        )}
+        <select
+          value={genderOverride ?? ""}
+          disabled={!canWrite}
+          aria-label="Sexe"
+          onChange={(e) => set({ gender_override: (e.target.value || null) as FcGender | null })}
+          className={`${selectCls} ${s.gender == null ? "bg-error-container text-error" : ""}`}
+        >
+          <option value="">
+            {s.gender == null ? "? à saisir" : genderOverride ? "Auto" : `Auto · ${s.gender}`}
+          </option>
+          <option value="F">F</option>
+          <option value="H">H</option>
+        </select>
       </td>
       <td className="px-3 py-2">
         <select
@@ -90,7 +94,7 @@ function SkaterRow({
           disabled={!canWrite}
           aria-label="Niveau"
           title={s.filiere ? `Filière French Ranking : ${s.filiere}` : undefined}
-          onChange={(e) => onUpdate({ level_override: (e.target.value || null) as FcLevel | null })}
+          onChange={(e) => set({ level_override: (e.target.value || null) as FcLevel | null })}
           className={`${selectCls} ${s.level == null ? "bg-error-container text-error" : ""}`}
         >
           <option value="">
@@ -105,7 +109,7 @@ function SkaterRow({
       </td>
       <td className="px-3 py-2 whitespace-nowrap text-on-surface">
         {s.allowed_divisions.length ? s.allowed_divisions.join(" · ") : "—"}
-        {s.level === "R3" && (
+        {s.level === "R3" && !r3InD1Allowed && (
           <label
             className="ml-2 text-[11px] text-on-surface-variant inline-flex items-center gap-1"
             title="Exception : autoriser ce patineur R3 en D1"
@@ -115,7 +119,7 @@ function SkaterRow({
               type="checkbox"
               checked={!!ov.d1_exception}
               disabled={!canWrite}
-              onChange={(e) => onUpdate({ d1_exception: e.target.checked })}
+              onChange={(e) => set({ d1_exception: e.target.checked })}
               className="rounded accent-primary"
             />
             )
@@ -144,6 +148,11 @@ export default function SkatersTab({ season, canWrite }: Props) {
   const { data: skaters = [], isLoading, error } = useQuery({
     queryKey: ["fc-skaters", season],
     queryFn: () => api.franceClubs.skaters(season),
+  });
+
+  const { data: rules } = useQuery({
+    queryKey: ["fc-rules", season],
+    queryFn: () => api.franceClubs.rules(season),
   });
 
   const update = useMutation({
@@ -223,7 +232,8 @@ export default function SkatersTab({ season, canWrite }: Props) {
                   key={s.skater_id}
                   s={s}
                   canWrite={canWrite}
-                  onUpdate={(data) => update.mutate({ id: s.skater_id, data })}
+                  r3InD1Allowed={!!rules?.allow_r3_in_d1}
+                  onUpdate={(data) => update.mutateAsync({ id: s.skater_id, data })}
                 />
               ))}
             </tbody>

@@ -7,9 +7,11 @@ import {
   canToggle,
   formatScore,
   groupReferenceRows,
+  isEmptyChange,
   showWarning,
+  singleChange,
+  visibleCells,
   warningText,
-  withMode,
 } from "./referenceModes";
 
 interface Props {
@@ -105,17 +107,14 @@ export default function ReferencesTab({ season, canWrite }: Props) {
   });
 
   const save = useMutation({
-    mutationFn: (modes: FcReferenceModes) => api.franceClubs.setReferenceModes(season, modes),
-    // Attendre le rechargement avant de réactiver les bascules : la carte complète
-    // suivante est construite à partir de cases à jour (sinon un clic rapide
-    // renverrait un mode périmé et annulerait la bascule précédente).
-    onSettled: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: ["fc-references", season] }),
-        // Les bornes des curseurs dépendent des références effectives.
-        qc.invalidateQueries({ queryKey: ["fc-skaters", season] }),
-      ]),
+    mutationFn: (changes: FcReferenceModes) => api.franceClubs.setReferenceModes(season, changes),
+    onSuccess: (fresh) => qc.setQueryData(["fc-references", season], fresh),
+    // Les bornes des curseurs dépendent des références effectives.
+    onSettled: () => qc.invalidateQueries({ queryKey: ["fc-skaters", season] }),
   });
+  const send = (changes: FcReferenceModes) => {
+    if (!isEmptyChange(changes)) save.mutate(changes);
+  };
 
   if (isLoading) {
     return <p className="text-sm text-on-surface-variant">Chargement des références…</p>;
@@ -124,7 +123,7 @@ export default function ReferencesTab({ season, canWrite }: Props) {
     return <p className="text-sm text-error">Impossible de charger les références : {String(error)}</p>;
   }
 
-  const cells = data.cells;
+  const cells = visibleCells(data.cells);
   const rows = groupReferenceRows(cells);
   const busy = save.isPending;
 
@@ -139,16 +138,16 @@ export default function ReferencesTab({ season, canWrite }: Props) {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            disabled={busy}
-            onClick={() => save.mutate(allAutoReliable(cells))}
+            disabled={busy || isEmptyChange(allAutoReliable(cells))}
+            onClick={() => send(allAutoReliable(cells))}
             className="px-3 py-1.5 bg-surface-container-high text-on-surface rounded-lg text-xs font-semibold hover:bg-surface-container-highest transition-colors disabled:opacity-50"
           >
             Tout en auto (cases fiables)
           </button>
           <button
             type="button"
-            disabled={busy}
-            onClick={() => save.mutate(allCsnpa(cells))}
+            disabled={busy || isEmptyChange(allCsnpa(cells))}
+            onClick={() => send(allCsnpa(cells))}
             className="px-3 py-1.5 bg-surface-container-high text-on-surface rounded-lg text-xs font-semibold hover:bg-surface-container-highest transition-colors disabled:opacity-50"
           >
             Tout en CSNPA
@@ -181,7 +180,7 @@ export default function ReferencesTab({ season, canWrite }: Props) {
                       canWrite={canWrite}
                       busy={busy}
                       onToggle={(c) =>
-                        save.mutate(withMode(cells, c.key, c.division, c.mode === "auto" ? "csnpa" : "auto"))
+                        send(singleChange(c.key, c.division, c.mode === "auto" ? "csnpa" : "auto"))
                       }
                     />
                   </td>
