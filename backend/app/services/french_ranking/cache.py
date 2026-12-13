@@ -84,6 +84,26 @@ async def _link_club_skaters_safely(
         logger.warning("Échec du rapprochement patineurs ↔ French Ranking", exc_info=True)
 
 
+async def refresh_cache(
+    session: AsyncSession,
+    url: str,
+    now: datetime,
+    *,
+    client: httpx.AsyncClient | None = None,
+) -> list[FrenchRankingEntryRow] | None:
+    """Retélécharge le classement sans tenir compte du TTL et remplace le cache.
+
+    Renvoie les lignes, ou None si le téléchargement échoue (cache laissé intact).
+    Ne rapproche pas les patineurs : l'appelant le fait (et commite).
+    """
+    parsed = await _fetch_and_parse(url, client=client)
+    if parsed is None:
+        return None
+    rows = [_translate(r) for r in parsed]
+    await replace_entries(session, rows, now)
+    return rows
+
+
 async def ensure_fresh_cache(
     session: AsyncSession,
     url: str | None,

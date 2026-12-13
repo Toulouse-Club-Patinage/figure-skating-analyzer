@@ -284,9 +284,21 @@ export interface FrenchRankingProfile {
   age_category: string | null; // catégorie France Clubs de la saison en cours
 }
 
+export interface FrRankingStatus {
+  url: string | null;
+  /** ISO 8601 (UTC) du dernier téléchargement, null si jamais téléchargé. */
+  fetched_at: string | null;
+  entries: number;
+}
+
 export interface FrLinkReport {
   linked: number;
   pending: number;
+  /** Le classement a été retéléchargé avant le rapprochement. */
+  refreshed?: boolean;
+  url?: string | null;
+  fetched_at?: string | null;
+  entries?: number;
 }
 
 export interface FrLinkCandidate {
@@ -1000,7 +1012,8 @@ export interface BackupStatus {
 
 export type FcGender = "F" | "H";
 export type FcRole = "titular" | "substitute";
-export type FcLevel = "N" | "F" | "R" | "R3";
+/** R : régional (R1, R2 et R3 confondus). */
+export type FcLevel = "N" | "F" | "R";
 export type FcReferenceMode = "csnpa" | "auto";
 /** `{"Novices dames": {"D2": "auto"}}` */
 export type FcReferenceModes = Record<string, Record<string, FcReferenceMode>>;
@@ -1021,7 +1034,7 @@ export interface FcReferences {
   threshold: number;
 }
 
-/** Règles de saison (le R3 en D1 est toujours permis ; surclassement d'une catégorie au plus). */
+/** Règles de saison (un régional peut toujours patiner en D1 ; surclassement d'une catégorie au plus). */
 export interface FcRules {
   engaged_divisions: string[];
   reliability_threshold: number;
@@ -1444,6 +1457,7 @@ export const api = {
       },
     },
     frenchRanking: {
+      status: () => request<FrRankingStatus>("/admin/french-ranking/status"),
       link: () => request<FrLinkReport>("/admin/french-ranking/link", { method: "POST" }),
       candidates: () => request<FrLinkCandidate[]>("/admin/french-ranking/link-candidates"),
       accept: (candidateId: number) =>

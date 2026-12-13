@@ -255,7 +255,9 @@ async def test_routes_admin(client, admin_token, db_session):
 
     resp = await client.post("/api/admin/french-ranking/link", headers=headers)
     assert resp.status_code in (200, 201)
-    assert resp.json() == {"linked": 1, "pending": 1}
+    body = resp.json()
+    # Pas d'URL configurée : le cache existant est utilisé tel quel.
+    assert (body["linked"], body["pending"], body["refreshed"], body["entries"]) == (1, 1, False, 2)
 
     resp = await client.get("/api/admin/french-ranking/link-candidates", headers=headers)
     assert resp.status_code == 200
@@ -727,3 +729,65 @@ async def test_fusion_purge_les_candidats_perimes_de_la_cible(client, admin_toke
     db_session.expire_all()
     assert (await db_session.get(Skater, a_id)).licence_number == "900001"
     assert (await db_session.execute(select(FrenchRankingLinkCandidate))).scalars().all() == []
+
+
+async def test_routes_admin_retelecharge_avant_de_rapprocher(client, admin_token, db_session, monkeypatch):
+    """Avec une URL configurée, le bouton retélécharge le classement avant de rapprocher."""
+    import app.services.french_ranking.cache as cache
+
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    settings = _settings()
+    settings.french_ranking_url = "https://exemple.fr/a.csv"
+    db_session.add(settings)
+    db_session.add(Skater(club="CEP", first_name="Zoé", last_name="FICTIF"))
+    db_session.add(_cache_row(licence_number="111111", first_name="Ancien", last_name="CACHE"))
+    await db_session.commit()
+
+    real = cache._fetch_and_parse
+    seen = []
+
+    async def fake(url, *, client=None):
+        seen.append(url)
+        return await real(url, client=_client(lambda r: httpx.Response(200, text=CSV)))
+
+    monkeypatch.setattr(cache, "_fetch_and_parse", fake)
+    resp = await client.post("/api/admin/french-ranking/link", headers=headers)
+    assert resp.status_code in (200, 201)
+    body = resp.json()
+    assert seen == ["https://exemple.fr/a.csv"]
+    assert (body["linked"], body["refreshed"], body["entries"]) == (1, True, 1)
+    assert body["url"] == "https://exemple.fr/a.csv" and body["fetched_at"]
+
+    status = (await client.get("/api/admin/french-ranking/status", headers=headers)).json()
+    assert status == {"url": "https://exemple.fr/a.csv", "fetched_at": body["fetched_at"], "entries": 1}
+
+
+async def test_routes_admin_echec_telechargement(client, admin_token, db_session, monkeypatch):
+    """Téléchargement impossible : erreur explicite, cache et patineurs inchangés."""
+    import app.services.french_ranking.cache as cache
+
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    settings = _settings()
+    settings.french_ranking_url = "https://exemple.fr/a.csv"
+    db_session.add(settings)
+    skater = Skater(club="CEP", first_name="Zoé", last_name="FICTIF")
+    db_session.add_all([skater, _cache_row()])
+    await db_session.commit()
+    skater_id = skater.id
+
+    async def fail(url, *, client=None):
+        return None
+
+    monkeypatch.setattr(cache, "_fetch_and_parse", fail)
+    resp = await client.post("/api/admin/french-ranking/link", headers=headers)
+    assert resp.status_code == 502
+    assert "Téléchargement du classement impossible" in resp.json()["detail"]
+    db_session.expire_all()
+    assert (await db_session.get(Skater, skater_id)).licence_number is None
+    status = (await client.get("/api/admin/french-ranking/status", headers=headers)).json()
+    assert status["entries"] == 1
+
+
+async def test_route_status_admin_seulement(client, coach_token):
+    headers = {"Authorization": f"Bearer {coach_token}"}
+    assert (await client.get("/api/admin/french-ranking/status", headers=headers)).status_code == 403

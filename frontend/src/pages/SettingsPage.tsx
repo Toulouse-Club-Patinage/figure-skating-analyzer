@@ -3,7 +3,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import yaml from "js-yaml";
 import { api, type UserRecord, type ImportResult, type Skater } from "../api/client";
 import { countryFlag } from "../utils/countryFlags";
-import { linkReportMessage } from "../utils/frenchRanking";
+import { linkReportMessage, rankingStatusSummary } from "../utils/frenchRanking";
+import { apiErrorMessage } from "../utils/apiError";
 import { useJobs, type Lot } from "../contexts/JobContext";
 import AdminJobsTab from "../components/AdminJobsTab";
 import MediansModal from "../components/MediansModal";
@@ -495,11 +496,18 @@ export default function SettingsPage() {
     }
   }, [config, frLoaded]);
 
-  const frMutation = useMutation({
+  const accountRequestsMutation = useMutation({
+    mutationFn: () => api.config.update({ account_requests_enabled: frEnabled }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["config"] });
+      qc.invalidateQueries({ queryKey: ["account-requests-enabled"] });
+    },
+  });
+
+  const rankingMutation = useMutation({
     mutationFn: () =>
       api.config.update({
         french_ranking_url: frUrl,
-        account_requests_enabled: frEnabled,
         french_ranking_club_names: frClubNames
           .split("\n")
           .map((n) => n.trim())
@@ -507,7 +515,7 @@ export default function SettingsPage() {
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["config"] });
-      qc.invalidateQueries({ queryKey: ["account-requests-enabled"] });
+      qc.invalidateQueries({ queryKey: ["fr-ranking-status"] });
     },
   });
 
@@ -517,8 +525,23 @@ export default function SettingsPage() {
     queryFn: api.admin.frenchRanking.candidates,
     enabled: !!config,
   });
+  const { data: rankingStatus } = useQuery({
+    queryKey: ["fr-ranking-status"],
+    queryFn: api.admin.frenchRanking.status,
+    enabled: !!config,
+  });
+  const savedRankingUrl = config?.french_ranking_url ?? "";
+  const rankingDirty =
+    frLoaded &&
+    (frUrl.trim() !== savedRankingUrl ||
+      frClubNames
+        .split("\n")
+        .map((n) => n.trim())
+        .filter(Boolean)
+        .join("\n") !== (config?.french_ranking_club_names ?? []).join("\n"));
   const invalidateLinks = () => {
     qc.invalidateQueries({ queryKey: ["fr-link-candidates"] });
+    qc.invalidateQueries({ queryKey: ["fr-ranking-status"] });
     qc.invalidateQueries({ queryKey: ["fc-skaters"] });
   };
   const linkSkaters = useMutation({
@@ -1256,27 +1279,36 @@ export default function SettingsPage() {
         )}
       </section>
 
-      {/* Demandes de création de compte */}
+      {/* Classement national (French Ranking) */}
       <section className="bg-surface-container-lowest rounded-2xl p-6 shadow-arctic">
         <h2 className="font-headline font-bold text-on-surface text-lg mb-1">
-          Demandes de création de compte
+          Classement national (French Ranking)
         </h2>
         <p className="text-on-surface-variant text-xs mb-4">
-          Les parents et patineurs peuvent demander un compte en fournissant un numéro de licence,
-          vérifié contre le classement national.
+          Sert à vérifier les licences des demandes de compte et à connaître la filière et la catégorie
+          des patineurs (France Clubs). La feuille Google doit être publiée sur le web.
         </p>
 
-        <div className="max-w-lg space-y-4">
-          <label className="flex items-center gap-2 text-sm text-on-surface">
-            <input
-              type="checkbox"
-              checked={frEnabled}
-              onChange={(e) => setFrEnabled(e.target.checked)}
-              className="rounded"
-            />
-            Activer le formulaire public de demande de compte
-          </label>
+        <div className="bg-surface-container-low rounded-xl px-4 py-3 mb-4 text-xs space-y-1">
+          <p className="font-semibold text-on-surface">Classement utilisé</p>
+          {rankingStatus?.url ? (
+            <a
+              href={rankingStatus.url}
+              target="_blank"
+              rel="noreferrer"
+              className="block text-primary underline break-all"
+            >
+              {rankingStatus.url}
+            </a>
+          ) : (
+            <p className="text-on-surface-variant">Aucune URL configurée.</p>
+          )}
+          {rankingStatus && (
+            <p className="text-on-surface-variant">{rankingStatusSummary(rankingStatus)}</p>
+          )}
+        </div>
 
+        <div className="max-w-lg space-y-4">
           <div>
             <label className="block text-xs font-label font-medium text-on-surface-variant mb-1">
               URL du classement national (Google Sheets)
@@ -1303,17 +1335,19 @@ export default function SettingsPage() {
           </div>
 
           <button
-            onClick={() => frMutation.mutate()}
-            disabled={frMutation.isPending}
+            onClick={() => rankingMutation.mutate()}
+            disabled={rankingMutation.isPending || !rankingDirty}
             className="px-4 py-2 bg-primary text-on-primary rounded-xl text-xs font-bold hover:bg-primary/90 transition-colors disabled:opacity-50"
           >
-            {frMutation.isPending ? "Enregistrement..." : "Enregistrer"}
+            {rankingMutation.isPending ? "Enregistrement..." : "Enregistrer"}
           </button>
-          {frMutation.isSuccess && (
-            <p className="text-xs text-primary font-semibold">Réglages enregistrés</p>
+          {rankingMutation.isSuccess && !rankingDirty && (
+            <p className="text-xs text-primary font-semibold">
+              Réglages enregistrés. Retéléchargez le classement pour l'appliquer.
+            </p>
           )}
-          {frMutation.isError && (
-            <p className="text-xs text-error">{String(frMutation.error)}</p>
+          {rankingMutation.isError && (
+            <p className="text-xs text-error">{apiErrorMessage(rankingMutation.error)}</p>
           )}
         </div>
 
@@ -1324,20 +1358,24 @@ export default function SettingsPage() {
             </h3>
             <button
               onClick={() => linkSkaters.mutate()}
-              disabled={linkSkaters.isPending}
+              disabled={linkSkaters.isPending || rankingDirty}
+              title={rankingDirty ? "Enregistrez d'abord l'URL et les graphies" : undefined}
               className="px-3 py-1.5 bg-primary text-on-primary rounded-xl text-xs font-bold hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
-              {linkSkaters.isPending ? "Rapprochement..." : "Rapprocher les patineurs"}
+              {linkSkaters.isPending ? "Téléchargement..." : "Retélécharger et rapprocher"}
             </button>
           </div>
           <p className="text-on-surface-variant text-xs">
-            Relie les patineurs du club à leur licence du classement national. Les cas évidents sont liés
-            automatiquement ; les cas ambigus attendent votre validation ci-dessous.
+            Retélécharge le classement depuis l'URL ci-dessus, puis relie les patineurs du club à leur
+            licence. Les cas évidents sont liés automatiquement ; les cas ambigus attendent votre
+            validation ci-dessous.
           </p>
           {linkSkaters.isSuccess && (
             <p className="text-xs text-primary font-semibold">{linkReportMessage(linkSkaters.data)}</p>
           )}
-          {linkSkaters.isError && <p className="text-xs text-error">{String(linkSkaters.error)}</p>}
+          {linkSkaters.isError && (
+            <p className="text-xs text-error">{apiErrorMessage(linkSkaters.error)}</p>
+          )}
           {resolveCandidate.isError && (
             <p className="text-xs text-error">{String(resolveCandidate.error)}</p>
           )}
@@ -1378,6 +1416,39 @@ export default function SettingsPage() {
                 </div>
               ))}
             </div>
+          )}
+        </div>
+      </section>
+
+      {/* Demandes de création de compte */}
+      <section className="bg-surface-container-lowest rounded-2xl p-6 shadow-arctic">
+        <h2 className="font-headline font-bold text-on-surface text-lg mb-1">
+          Demandes de création de compte
+        </h2>
+        <p className="text-on-surface-variant text-xs mb-4">
+          Les parents et patineurs peuvent demander un compte en fournissant un numéro de licence,
+          vérifié contre le classement national ci-dessus.
+        </p>
+
+        <div className="max-w-lg flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-sm text-on-surface">
+            <input
+              type="checkbox"
+              checked={frEnabled}
+              onChange={(e) => setFrEnabled(e.target.checked)}
+              className="rounded"
+            />
+            Activer le formulaire public de demande de compte
+          </label>
+          <button
+            onClick={() => accountRequestsMutation.mutate()}
+            disabled={accountRequestsMutation.isPending || frEnabled === !!config?.account_requests_enabled}
+            className="px-4 py-2 bg-primary text-on-primary rounded-xl text-xs font-bold hover:bg-primary/90 transition-colors disabled:opacity-50"
+          >
+            {accountRequestsMutation.isPending ? "Enregistrement..." : "Enregistrer"}
+          </button>
+          {accountRequestsMutation.isError && (
+            <p className="text-xs text-error">{apiErrorMessage(accountRequestsMutation.error)}</p>
           )}
         </div>
 

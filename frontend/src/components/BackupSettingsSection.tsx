@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type BackupArchive } from "../api/client";
+import { apiErrorMessage as errorMessage } from "../utils/apiError";
 
 const inputCls =
   "w-full px-3 py-2 bg-surface-container-low rounded-xl text-on-surface text-sm focus:outline-none focus:ring-2 focus:ring-primary";
@@ -11,21 +12,6 @@ const KIND_LABELS: Record<string, string> = {
   "avant-reinit": "Avant réinitialisation",
   "avant-restauration": "Avant restauration",
 };
-
-/** Extrait le `detail` d'une erreur d'API (« 400 Bad Request: {"detail": …} »). */
-function errorMessage(err: unknown): string {
-  const text = String(err instanceof Error ? err.message : err);
-  const match = text.match(/\{.*\}$/s);
-  if (match) {
-    try {
-      const body = JSON.parse(match[0]);
-      if (typeof body.detail === "string") return body.detail;
-    } catch {
-      /* message brut */
-    }
-  }
-  return text;
-}
 
 function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} Ko`;

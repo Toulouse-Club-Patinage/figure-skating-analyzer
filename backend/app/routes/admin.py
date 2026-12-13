@@ -4,8 +4,8 @@ from datetime import datetime, timezone
 
 from litestar import Router, Response, get, post, Request
 from litestar.di import Provide
-from litestar.exceptions import ClientException, NotFoundException
-from sqlalchemy import select, update
+from litestar.exceptions import ClientException, HTTPException, NotFoundException
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.guards import require_admin
@@ -20,6 +20,7 @@ from app.models.user import User
 from app.models.user_skater import UserSkater
 from app.services.account_request import fold, generate_temp_password
 from app.services.email_service import get_smtp_config, send_email
+from app.services.french_ranking.cache import refresh_cache
 from app.services.french_ranking.cache_repository import fetch_entries
 from app.services.french_ranking.linking import (
     accept_candidate,
@@ -346,17 +347,50 @@ async def approve_account_request(
 # --- Rapprochement patineur ↔ French Ranking ---------------------------------
 
 
+async def _french_ranking_status(session: AsyncSession, url: str | None) -> dict:
+    count, last = (
+        await session.execute(
+            select(func.count(), func.max(FrenchRankingEntry.fetched_at)).select_from(FrenchRankingEntry)
+        )
+    ).one()
+    fetched_at = None
+    if last is not None:
+        aware = last if last.tzinfo else last.replace(tzinfo=timezone.utc)
+        fetched_at = aware.isoformat()
+    return {"url": url or None, "fetched_at": fetched_at, "entries": count}
+
+
+@get("/french-ranking/status")
+async def french_ranking_status(request: Request, session: AsyncSession) -> dict:
+    """Classement utilisé : URL configurée, date du dernier téléchargement, nombre de licences."""
+    require_admin(request)
+    settings = (await session.execute(select(AppSettings).limit(1))).scalar_one_or_none()
+    return await _french_ranking_status(session, settings.french_ranking_url if settings else None)
+
+
 @post("/french-ranking/link", status_code=200)
 async def link_french_ranking(request: Request, session: AsyncSession) -> dict:
-    """Rapproche les patineurs locaux des entrées du cache French Ranking du club."""
+    """Retélécharge le classement (si une URL est configurée) puis rapproche les patineurs."""
     require_admin(request)
     settings = (await session.execute(select(AppSettings).limit(1))).scalar_one_or_none()
     if settings is None:
         raise ClientException(detail="Le club n'est pas encore configuré.", status_code=400)
-    entries = await fetch_entries(session)
+    refreshed = False
+    if settings.french_ranking_url:
+        entries = await refresh_cache(session, settings.french_ranking_url, datetime.now(timezone.utc))
+        if entries is None:
+            raise HTTPException(
+                status_code=502,
+                detail="Téléchargement du classement impossible : vérifiez l'URL (feuille Google "
+                "publiée sur le web). Le classement précédent est conservé.",
+            )
+        refreshed = True
+    else:
+        entries = await fetch_entries(session)
     report = await link_club_skaters(session, entries, settings)
     await session.commit()
-    return {"linked": report.linked, "pending": report.pending}
+    status = await _french_ranking_status(session, settings.french_ranking_url)
+    return {"linked": report.linked, "pending": report.pending, "refreshed": refreshed, **status}
 
 
 @get("/french-ranking/link-candidates")
@@ -440,6 +474,7 @@ router = Router(
         archive_account_request,
         unarchive_account_request,
         archive_all_account_requests,
+        french_ranking_status,
         link_french_ranking,
         list_french_ranking_link_candidates,
         accept_french_ranking_link_candidate,

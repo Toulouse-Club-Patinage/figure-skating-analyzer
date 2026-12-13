@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frenchRankingBadges, linkReportMessage, shortSeason } from "../frenchRanking";
+import { frenchRankingBadges, linkReportMessage, rankingStatusSummary, shortSeason } from "../frenchRanking";
 
 describe("shortSeason", () => {
   it("abrège la seconde année", () => {
@@ -45,5 +45,31 @@ describe("frenchRankingBadges", () => {
     expect(
       frenchRankingBadges({ licence_number: "9", filiere: null, age_category: "Novice" }, undefined),
     ).toEqual(["French Ranking ✓ licence 9", "Novice (FC)"]);
+  });
+});
+
+describe("rankingStatusSummary", () => {
+  it("aucun classement téléchargé", () => {
+    expect(rankingStatusSummary({ url: null, fetched_at: null, entries: 0 })).toBe(
+      "Aucun classement téléchargé.",
+    );
+  });
+  it("date et nombre de licences", () => {
+    expect(
+      rankingStatusSummary({ url: "u", fetched_at: "2026-12-13T09:05:00+00:00", entries: 2833 }),
+    ).toMatch(/^2 833 licences, téléchargé le 13\/12\/2026 à \d{2}:\d{2}\.$/);
+  });
+  it("singulier", () => {
+    expect(
+      rankingStatusSummary({ url: "u", fetched_at: "2026-12-13T09:05:00+00:00", entries: 1 }),
+    ).toMatch(/^1 licence, /);
+  });
+});
+
+describe("linkReportMessage avec retéléchargement", () => {
+  it("mentionne le classement retéléchargé", () => {
+    expect(
+      linkReportMessage({ linked: 2, pending: 0, refreshed: true, entries: 2833 }),
+    ).toBe("Classement retéléchargé (2 833 licences). 2 patineurs rapprochés.");
   });
 });
