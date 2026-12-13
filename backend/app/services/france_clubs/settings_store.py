@@ -7,9 +7,11 @@ Les fonctions valident leurs entrées (ValueError, message en français) et font
 from __future__ import annotations
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.france_clubs import FranceClubsSeason, FranceClubsSkaterSetting
+from app.models.skater import Skater
 from app.services.france_clubs.rules import season_start_year
 from app.services.france_clubs.types import AGES, DIVISIONS, Rules
 from app.services.team_scoring import DEFAULT_MEDIANS
@@ -23,13 +25,17 @@ _MAX_UPGRADE = len(AGES) - 1
 async def get_season(session: AsyncSession, season: str) -> FranceClubsSeason:
     """Réglages de la saison, créés (vides = défauts) au premier accès."""
     season_start_year(season)
-    row = (
-        await session.execute(select(FranceClubsSeason).where(FranceClubsSeason.season == season))
-    ).scalar_one_or_none()
-    if row is None:
-        row = FranceClubsSeason(season=season, reference_modes={}, rules={})
-        session.add(row)
-        await session.flush()
+    stmt = select(FranceClubsSeason).where(FranceClubsSeason.season == season)
+    row = (await session.execute(stmt)).scalar_one_or_none()
+    if row is not None:
+        return row
+    row = FranceClubsSeason(season=season, reference_modes={}, rules={})
+    try:
+        async with session.begin_nested():
+            session.add(row)
+    except IntegrityError:
+        # Création concurrente : le savepoint est annulé, on relit la ligne gagnante.
+        row = (await session.execute(stmt)).scalar_one()
     return row
 
 
@@ -69,7 +75,13 @@ def _validated_rules(data: dict) -> dict:
 
 
 def rules_from(row: FranceClubsSeason) -> Rules:
-    data = _validated_rules(row.rules or {})
+    """Règles de la saison ; une valeur stockée inconnue ou invalide revient au défaut."""
+    data: dict = {}
+    for name, value in (row.rules or {}).items():
+        try:
+            data.update(_validated_rules({name: value}))
+        except ValueError:
+            continue
     defaults = Rules()
     return Rules(
         allow_r3_in_d1=data.get("allow_r3_in_d1", defaults.allow_r3_in_d1),
@@ -170,6 +182,8 @@ async def upsert_skater_setting(
     """Crée ou met à jour les surcharges fournies (null = retour à la valeur calculée)."""
     season_start_year(season)
     validated = _validated_skater_setting(data)
+    if await session.get(Skater, skater_id) is None:
+        raise ValueError(f"Patineur introuvable : {skater_id}.")
     row = (
         await session.execute(
             select(FranceClubsSkaterSetting).where(
