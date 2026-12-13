@@ -60,6 +60,16 @@ Frontend — modifier : `src/api/client.ts`, `src/components/ClubTabBar.tsx`, `s
 
 ---
 
+### Task 0: Environnement et suite de référence
+
+Le worktree n'a ni `backend/.venv` ni `frontend/node_modules`.
+
+- [ ] **Step 1:** `cd backend && UV_CACHE_DIR=$TMPDIR/uv /opt/homebrew/bin/uv sync` (hôtes réseau : `pypi.org`, `files.pythonhosted.org`).
+- [ ] **Step 2:** `PATH="/opt/homebrew/bin:$PATH" npm --prefix frontend install` (hôte : `registry.npmjs.org`).
+- [ ] **Step 3:** Suite de référence : `backend/.venv/bin/pytest -p no:cacheprovider` (depuis `backend/`), `npm --prefix frontend run test`, `npm --prefix frontend run build`. Noter le résultat (nombre de tests, échecs préexistants éventuels) avant Task 1. Rien à commiter.
+
+---
+
 ### Task 1: Types et règles de base
 
 **Files:** Create `services/france_clubs/{__init__,types,rules}.py` ; Test `tests/test_fc_rules.py`
@@ -191,7 +201,7 @@ def entry_points(score: float | None, entry: Entry, refs: References) -> float |
 def evaluate(candidates: dict[int, Candidate], composition: list[Entry],
              refs: References, rules: Rules) -> Evaluation
 ```
-Identifiants de règles (exacts) : `patineur_inconnu`, `categorie_inconnue`, `division_hors_filiere`, `r3_en_d1`, `sous_classement`, `surclassement`, `max_titulaires_division`, `min_titulaires_division`, `max_par_categorie`, `max_titulaires_club`, `max_remplacants_division`, `titulaire_plusieurs_divisions`, `doublon_division`, `reference_manquante`, `score_manquant`. Gravités : `surclassement` et `score_manquant` = warning, le reste error. Seuls les titulaires comptent dans les points et les totaux.
+Identifiants de règles (exacts) : `patineur_inconnu`, `categorie_inconnue`, `sexe_incoherent`, `division_hors_filiere`, `r3_en_d1`, `sous_classement`, `surclassement`, `max_titulaires_division`, `min_titulaires_division`, `max_par_categorie`, `max_titulaires_club`, `max_remplacants_division`, `titulaire_plusieurs_divisions`, `doublon_division`, `reference_manquante`, `score_manquant`. Gravités : `surclassement` et `score_manquant` = warning, le reste error. Seuls les titulaires comptent dans les points et les totaux.
 
 - [ ] **Step 1: Écrire les tests** (fabrique `cand(id, age="Novice", gender="F", level="R", score=30.0, **kw)` et références fictives `{("D1","Novice","F"): 40.0, ("D2","Novice","F"): 30.0, ("D3","Novice","F"): 20.0, ("D2","Junior","F"): 35.0, …}`)
 ```python
@@ -213,6 +223,7 @@ def test_reference_manquante():  # case sans ref -> error, points None, total no
 def test_score_manquant():  # score None -> warning, points 0 dans le total
 def test_patineur_inconnu():  # skater_id absent de candidates -> error, pas d'exception
 def test_categorie_inconnue():  # candidate.age_category None -> error "categorie_inconnue"
+def test_sexe_incoherent():  # candidate F placée en entry.gender "H" -> error "sexe_incoherent"
 def test_messages_en_francais():  # ex. max_par_categorie : message contient "2 maximum"
 ```
 - [ ] **Step 2:** `pytest tests/test_fc_validator.py -v` → FAIL.
@@ -238,14 +249,15 @@ def options(c: Candidate, refs: References, rules: Rules) -> list[tuple[str, str
     # (division, age, points) ; vide si score/âge/sexe/niveau manquant ; ignore les cases sans ref
 def optimize(candidates: list[Candidate], refs: References, rules: Rules) -> OptimizeResult
 ```
-Algorithme (non déterminé par les tests, donc fixé ici) : plus courts chemins successifs avec Bellman-Ford sur les coûts négatés, comme `scripts/team.py` du prototype. Graphe : S → patineur (cap 1, 0) ; patineur → case (div, âge, sexe) (cap 1, −points) ; case → division (cap 2, 0) ; division → T : pour chaque division engagée, un arc (cap 2, −M) puis un arc (cap 4, 0), M = 10 000 ; divisions non engagées : aucun arc. Arrêt dès que le plus court chemin S→T est ≥ 0. Total = somme des points des arcs patineur→case saturés (sans M). `shortfalls` = divisions engagées avec 1 seul titulaire (alors retirer ce titulaire de la composition) ou 0.
+Algorithme (non déterminé par les tests, donc fixé ici) : plus courts chemins successifs avec Bellman-Ford sur les coûts négatés, comme `scripts/team.py` du prototype. Graphe : S → patineur (cap 1, 0) ; patineur → case (div, âge, sexe) (cap 1, −points) ; case → division (cap 2, 0) ; division → T : pour chaque division engagée, un arc (cap 2, −M) puis un arc (cap 4, 0), M = 10 000 ; divisions non engagées : aucun arc. Arrêt dès que le plus court chemin S→T est ≥ 0. Total = somme des points des arcs patineur→case saturés (sans M). Si une division engagée a moins de 2 titulaires, l'ajouter à `shortfalls`, la retirer de `engaged_divisions` et relancer la résolution (boucle, au plus 3 fois) : ne jamais se contenter de supprimer le titulaire isolé, car le bonus M l'a éloigné d'une meilleure division.
 
 - [ ] **Step 1: Écrire les tests**
 ```python
 def test_optimum_egal_force_brute():
-    # 8 candidats fictifs aléatoires (seed fixe, niveaux variés), refs fictives ;
-    # comparer optimize().total à une force brute (product des options + None) filtrée
-    # par evaluate(...) sans erreur ; égalité à 0,01 près, sur 20 graines
+    # 6 candidats fictifs aléatoires (seed fixe), niveaux variés, max_upgrade=0 pour limiter les options ;
+    # force brute = product(options + [None]) filtrée par : evaluate(...) sans erreur ET
+    # ≥ 2 titulaires dans chaque division engagée ; Rules(engaged_divisions=("D2","D3")) pour rester
+    # faisable ; égalité des totaux à 0,01 près, sur 10 graines
 def test_respecte_2_par_categorie_et_6_par_division():
     # 10 Novice F régionaux -> au plus 2 par division dans la même catégorie
 def test_surclassement_utilise_si_utile():
@@ -254,6 +266,9 @@ def test_min_2_par_division():
     # cas où le glouton mettrait 1 seul patineur en D2 -> D2 a 2 titulaires ou 0 (non engagée)
 def test_shortfall_si_effectif_insuffisant():
     # 3 nationaux seulement, D1/D2/D3 engagées -> shortfalls == ["D2","D3"], composition D1 seule
+def test_shortfall_relance_optimale():
+    # 1 seul régional + 4 fédéraux : D3 impossible à 2 -> résultat identique à optimize avec
+    # engaged_divisions=("D1","D2") (même total)
 def test_division_non_engagee_vide():
     # Rules(engaged_divisions=("D1","D3")) -> aucun titulaire en D2
 def test_case_sans_reference_ignoree():
@@ -407,8 +422,11 @@ async def test_auto_sans_donnee_reste_csnpa(db_session)
 async def test_valeurs_csnpa_des_reglages(db_session):  # AppSettings.default_team_medians prioritaire
 async def test_set_rules_invalide(db_session):  # max_upgrade -1 ou division "D4" -> ValueError
 async def test_upsert_skater_setting(db_session):  # crée puis met à jour ; score_override None = retour auto
+async def test_fusion_patineurs(client, admin_token, db_session):
+    # réglages saison pour A et B, POST /api/skaters/merge (B dans A) -> pas d'erreur d'unicité,
+    # réglages de A conservés, ceux de B repointés s'ils n'entrent pas en conflit, sinon supprimés
 ```
-- [ ] **Step 2:** → FAIL. **Step 3:** Implémenter (importer les modèles dans `models/__init__.py` pour la création des tables). **Step 4:** → PASS.
+- [ ] **Step 2:** → FAIL. **Step 3:** Implémenter (importer les modèles dans `models/__init__.py` pour la création des tables ; dans `merge_skaters` de `routes/skaters.py`, repointer `france_clubs_skater_settings` en supprimant ceux en conflit sur `(season, skater_id)`). La sauvegarde/restauration liste les tables dynamiquement (`backup/restore.py`) : rien à y changer, mais lancer `pytest tests/ -k backup` après cette tâche. **Step 4:** → PASS.
 - [ ] **Step 5:** Commit `feat(france-clubs): réglages de saison et références CSNPA/calcul`.
 
 ---
@@ -444,10 +462,15 @@ async def test_ignore_non_recree(db_session)
 async def test_accept(db_session)                # licence renseignée, candidat supprimé
 async def test_profil_sans_date_de_naissance(client, admin_token, db_session)
     # GET /api/skaters/{id} -> french_ranking == {"licence_number","filiere","age_category"} ;
-    # assert "birth" not in json.dumps(réponse)
+    # la date fictive (ex. "2012-03-04") et la clé "birth_date" absentes de json.dumps(réponse)
+    # (birth_year existe déjà dans la réponse : ne pas tester la sous-chaîne "birth")
 async def test_routes_admin_seulement(client, coach_token)  # 403
+async def test_fusion_repointe_candidats(client, admin_token, db_session)
+    # candidat pending sur B, fusion B dans A -> candidat repointé sur A (ou supprimé si doublon)
+async def test_echec_liaison_n_empoisonne_pas_la_session(db_session, monkeypatch)
+    # link_club_skaters lève -> ensure_fresh_cache renvoie quand même les entrées, session utilisable
 ```
-- [ ] **Step 2:** → FAIL. **Step 3:** Implémenter ; dans `ensure_fresh_cache`, après `replace_entries`, appeler `link_club_skaters` (import local, settings chargés par `select(AppSettings)`), sans faire échouer le rafraîchissement en cas d'erreur (log warning). **Step 4:** → PASS (et `tests/test_french_ranking_cache.py`, `tests/test_account_request*.py` toujours verts).
+- [ ] **Step 2:** → FAIL. **Step 3:** Implémenter ; dans `ensure_fresh_cache`, après `replace_entries`, appeler `link_club_skaters` (import local, settings chargés par `select(AppSettings)`) dans un `async with session.begin_nested():` entouré d'un try/log warning, pour qu'un échec n'invalide pas la session partagée avec la demande de compte. Dans `merge_skaters`, repointer les `french_ranking_link_candidates` (supprimer les doublons). **Step 4:** → PASS (et `tests/test_french_ranking_cache.py`, `tests/test_account_request*.py` toujours verts).
 - [ ] **Step 5:** Commit `feat(french-ranking): rapprochement générique patineur ↔ French Ranking`.
 
 ---
@@ -494,7 +517,7 @@ async def test_routes_droits(client, reader_token, coach_token, skater_token)
     # GET reader 200 ; PUT reader 403 ; PUT coach 200 ; GET skater 403
 async def test_saison_invalide_400(client, admin_token)  # /api/france-clubs/2026/skaters -> 400
 async def test_override_negatif_400(client, coach_token)
-async def test_reponse_sans_date_de_naissance(client, admin_token)  # "birth" absent du JSON
+async def test_reponse_sans_date_de_naissance(client, admin_token)  # date fictive et "birth_date" absentes du JSON
 ```
 - [ ] **Step 2:** → FAIL. **Step 3:** Implémenter ; enregistrer le router dans `main.py`. **Step 4:** → PASS.
 - [ ] **Step 5:** Commit `feat(france-clubs): effectif du club et routes de réglage`.
@@ -587,18 +610,29 @@ Nom vide → 400 ; scénario d'une autre saison → 404.
 
 ### Task 14: Frontend — onglet Équipe (bac à sable)
 
-**Files:** Create `src/components/france-clubs/TeamTab.tsx`
+**Files:** Create `src/components/france-clubs/TeamTab.tsx`, `src/components/france-clubs/composition.ts`, `__tests__/composition.test.ts`
+
+**Interfaces — Produces (`composition.ts`, fonctions pures sur `FcEntry[]`) :**
+```ts
+export function moveToDivision(c: FcEntry[], skaterId: number, from: string, to: string): FcEntry[]
+export function setRole(c: FcEntry[], skaterId: number, division: string, role: "titular" | "substitute"): FcEntry[]
+export function setAgeCategory(c: FcEntry[], skaterId: number, division: string, age: string): FcEntry[]
+export function removeEntry(c: FcEntry[], skaterId: number, division: string): FcEntry[]
+export function addEntry(c: FcEntry[], e: FcEntry): FcEntry[]
+export function isDirty(c: FcEntry[], saved: FcEntry[]): boolean   // indépendant de l'ordre
+```
+Tests vitest d'abord (FAIL → PASS) : déplacement conserve rôle, catégorie et sexe ; aucune fonction ne mute l'entrée ; `removeEntry` d'une entrée absente renvoie une copie identique ; `isDirty` faux pour la même composition dans un autre ordre.
 
 - Trois colonnes D1/D2/D3 (titulaires puis « Remplaçants (n/6) »), carte = nom, catégorie, niveau, points `font-mono` ; carte en rouge pâle si une violation la cite.
 - Boutons « Proposer l'équipe idéale » (`optimize`, remplace la composition), « Proposer les remplaçants » (`substitutes` sur les titulaires), « Enregistrer le scénario… » (nom demandé, `scenarios.create`).
-- Glisser-déposer HTML5 natif d'une carte vers une colonne (rôle conservé ; catégorie conservée) ; clic sur une carte → menu : catégorie (âges `allowed_ages`, sexe), titulaire ↔ remplaçant, retirer ; liste « Hors équipe » (inclus non placés) pour ajouter.
+- Glisser-déposer HTML5 natif d'une carte vers une colonne (rôle conservé ; catégorie conservée) ; clic sur une carte → menu : catégorie d'âge (âges `allowed_ages` ; le sexe n'est pas modifiable, il vient du patineur), titulaire ↔ remplaçant, retirer ; liste « Hors équipe » (inclus non placés) pour ajouter.
 - Chaque changement → `evaluate` (TanStack `useMutation`, dernier appel gagnant) ; en-tête : total, `optimum_total` et écart, points et effectif par division ; panneau des violations (erreurs puis avertissements, message tel quel).
 - Remplaçants : sous-titre « engagé·e <catégorie> · couvre <titulaire> (<pts>) », ↔ pour un coulissage.
 - Rappel fixe sous les remplaçants : « Changement de division ou de catégorie possible jusqu'à la parution des horaires prévisionnels, puis uniquement dans la même catégorie jusqu'à 48 h avant le premier jour (Book 4-D-1). »
-- `beforeunload` + garde de navigation si la composition diffère du dernier état enregistré/proposé.
+- Si `isDirty` : `beforeunload`, et confirmation maison au changement de sous-onglet, de saison et sur les liens de `ClubTabBar` (l'app utilise `BrowserRouter` : `useBlocker` n'est pas disponible).
 - Reader : tout est consultable, glisser et enregistrer désactivés.
 
-- [ ] **Step 1:** `npm run build`. **Step 2:** Vérification manuelle : proposer, déplacer un patineur vers une division interdite → message d'erreur, revenir → conforme ; quitter avec modifications → alerte. **Step 3:** Commit `feat(france-clubs): bac à sable de l'équipe`.
+- [ ] **Step 1:** Tests `composition.test.ts` → FAIL, implémenter `composition.ts` → PASS, puis `TeamTab` et `npm run build`. **Step 2:** Vérification manuelle : proposer, déplacer un patineur vers une division interdite → message d'erreur, revenir → conforme ; quitter avec modifications → alerte. **Step 3:** Commit `feat(france-clubs): bac à sable de l'équipe`.
 
 ---
 

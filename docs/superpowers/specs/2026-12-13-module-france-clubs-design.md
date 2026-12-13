@@ -112,6 +112,8 @@ Messages en français, explicites. Règles :
 | Plus de 6 remplaçants dans une division | erreur |
 | Patineur titulaire dans plus d'une division | erreur |
 | Patineur deux fois dans la même division (titulaire + remplaçant, ou 2 catégories) | erreur |
+| Sexe de la case différent de celui du patineur | erreur |
+| Catégorie d'âge du patineur inconnue | erreur |
 | Pas de référence pour la case | erreur |
 | Patineur sans score estimé (compte 0 pt) | avertissement |
 
