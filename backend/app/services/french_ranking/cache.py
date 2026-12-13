@@ -12,6 +12,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 import httpx
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .cache_repository import fetch_entries, latest_fetch_at, replace_entries
@@ -63,6 +64,26 @@ async def _fetch_and_parse(
         return None
 
 
+async def _link_club_skaters_safely(
+    session: AsyncSession, rows: list[FrenchRankingEntryRow]
+) -> None:
+    """Rapproche les patineurs du club dans un SAVEPOINT : un échec est journalisé et
+    annulé sans invalider la session (partagée avec la demande de compte)."""
+    from app.models.app_settings import AppSettings
+
+    from . import linking
+
+    try:
+        async with session.begin_nested():
+            settings = (
+                await session.execute(select(AppSettings).limit(1))
+            ).scalar_one_or_none()
+            if settings is not None:
+                await linking.link_club_skaters(session, rows, settings)
+    except Exception:
+        logger.warning("Échec du rapprochement patineurs ↔ French Ranking", exc_info=True)
+
+
 async def ensure_fresh_cache(
     session: AsyncSession,
     url: str | None,
@@ -76,7 +97,9 @@ async def ensure_fresh_cache(
         if stale:
             parsed = await _fetch_and_parse(url, client=client)
             if parsed is not None:
-                await replace_entries(session, [_translate(r) for r in parsed], now)
+                rows = [_translate(r) for r in parsed]
+                await replace_entries(session, rows, now)
+                await _link_club_skaters_safely(session, rows)
                 await session.commit()
     return await fetch_entries(session)
 

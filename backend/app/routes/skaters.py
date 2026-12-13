@@ -18,6 +18,9 @@ from app.models.skater import Skater
 from app.models.score import Score
 from app.models.competition import Competition
 from app.models.category_result import CategoryResult
+from app.models.app_settings import AppSettings
+from app.models.french_ranking_link_candidate import FrenchRankingLinkCandidate
+from app.services.french_ranking.linking import french_ranking_profile
 
 
 @get("/")
@@ -51,7 +54,12 @@ async def get_skater(skater_id: int, request: Request, session: AsyncSession) ->
     skater = await session.get(Skater, skater_id)
     if not skater:
         raise NotFoundException(f"Skater {skater_id} not found")
-    return _skater_to_dict(skater)
+    settings = (await session.execute(select(AppSettings).limit(1))).scalar_one_or_none()
+    data = _skater_to_dict(skater)
+    data["french_ranking"] = await french_ranking_profile(
+        session, skater, settings.current_season if settings else ""
+    )
+    return data
 
 
 def _skater_to_dict(s: Skater) -> dict:
@@ -333,6 +341,27 @@ async def merge_skaters(request: Request, session: AsyncSession, data: dict) -> 
                 await session.delete(link)
             else:
                 link.skater_id = target.id
+
+        # --- French Ranking : candidats de rapprochement (tâche 7) ---------------
+        # Repointés vers la cible ; supprimés si la cible a déjà un candidat pour
+        # la même licence (contrainte d'unicité licence × patineur).
+        source_candidates = (await session.execute(
+            select(FrenchRankingLinkCandidate).where(
+                FrenchRankingLinkCandidate.skater_id == source.id
+            )
+        )).scalars().all()
+        for candidate in source_candidates:
+            duplicate = (await session.execute(
+                select(FrenchRankingLinkCandidate.id).where(
+                    FrenchRankingLinkCandidate.skater_id == target.id,
+                    FrenchRankingLinkCandidate.licence_number == candidate.licence_number,
+                )
+            )).scalar_one_or_none()
+            if duplicate is not None:
+                await session.delete(candidate)
+            else:
+                candidate.skater_id = target.id
+        # --- fin French Ranking -------------------------------------------------
 
         # 4. Flush before deleting source (no CASCADE on Score/CategoryResult FKs)
         await session.flush()

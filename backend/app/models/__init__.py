@@ -17,6 +17,7 @@ from app.models.training_mood import TrainingMood
 from app.models.self_evaluation import SelfEvaluation
 from app.models.french_ranking_entry import FrenchRankingEntry
 from app.models.account_request import AccountRequest
+from app.models.french_ranking_link_candidate import FrenchRankingLinkCandidate
 from app.models.oauth import OAuthAuthRequest, OAuthClient, OAuthToken
 
 __all__ = [
@@ -39,6 +40,7 @@ __all__ = [
     "SelfEvaluation",
     "FrenchRankingEntry",
     "AccountRequest",
+    "FrenchRankingLinkCandidate",
     "OAuthAuthRequest",
     "OAuthClient",
     "OAuthToken",

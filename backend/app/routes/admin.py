@@ -13,11 +13,19 @@ from app.auth.passwords import hash_password
 from app.database import get_session, engine, Base, _bootstrap
 from app.models.account_request import AccountRequest
 from app.models.app_settings import AppSettings
+from app.models.french_ranking_entry import FrenchRankingEntry
+from app.models.french_ranking_link_candidate import FrenchRankingLinkCandidate
 from app.models.skater import Skater
 from app.models.user import User
 from app.models.user_skater import UserSkater
 from app.services.account_request import generate_temp_password
 from app.services.email_service import get_smtp_config, send_email
+from app.services.french_ranking.cache_repository import fetch_entries
+from app.services.french_ranking.linking import (
+    accept_candidate,
+    ignore_candidate,
+    link_club_skaters,
+)
 
 
 @post("/reset-database")
@@ -288,6 +296,93 @@ async def approve_account_request(
     return Response(content={"detail": detail, "user_id": user.id}, status_code=200)
 
 
+# --- Rapprochement patineur ↔ French Ranking ---------------------------------
+
+
+@post("/french-ranking/link", status_code=200)
+async def link_french_ranking(request: Request, session: AsyncSession) -> dict:
+    """Rapproche les patineurs locaux des entrées du cache French Ranking du club."""
+    require_admin(request)
+    settings = (await session.execute(select(AppSettings).limit(1))).scalar_one_or_none()
+    if settings is None:
+        raise ClientException(detail="Le club n'est pas encore configuré.", status_code=400)
+    entries = await fetch_entries(session)
+    report = await link_club_skaters(session, entries, settings)
+    await session.commit()
+    return {"linked": report.linked, "pending": report.pending}
+
+
+@get("/french-ranking/link-candidates")
+async def list_french_ranking_link_candidates(
+    request: Request, session: AsyncSession
+) -> list[dict]:
+    """Candidats en attente ; jamais la date de naissance."""
+    require_admin(request)
+    rows = (
+        await session.execute(
+            select(FrenchRankingLinkCandidate, Skater)
+            .join(Skater, Skater.id == FrenchRankingLinkCandidate.skater_id)
+            .where(FrenchRankingLinkCandidate.status == "pending")
+            .order_by(FrenchRankingLinkCandidate.created_at, FrenchRankingLinkCandidate.id)
+        )
+    ).all()
+    licences = {c.licence_number for c, _ in rows}
+    entries = {}
+    if licences:
+        for e in (
+            await session.execute(
+                select(FrenchRankingEntry).where(FrenchRankingEntry.licence_number.in_(licences))
+            )
+        ).scalars():
+            entries.setdefault(e.licence_number, e)
+    result = []
+    for candidate, skater in rows:
+        entry = entries.get(candidate.licence_number)
+        result.append(
+            {
+                "id": candidate.id,
+                "licence_number": candidate.licence_number,
+                "ranking_name": f"{entry.first_name} {entry.last_name}" if entry else None,
+                "ranking_club": entry.club_name_raw if entry else None,
+                "skater_id": skater.id,
+                "skater_name": skater.display_name,
+            }
+        )
+    return result
+
+
+@post("/french-ranking/link-candidates/{candidate_id:int}/accept", status_code=200)
+async def accept_french_ranking_link_candidate(
+    candidate_id: int, request: Request, session: AsyncSession
+) -> dict:
+    require_admin(request)
+    try:
+        skater = await accept_candidate(session, candidate_id)
+    except LookupError as exc:
+        raise NotFoundException(detail=str(exc)) from exc
+    except ValueError as exc:
+        raise ClientException(detail=str(exc), status_code=400) from exc
+    await session.commit()
+    return {
+        "skater_id": skater.id,
+        "skater_name": skater.display_name,
+        "licence_number": skater.licence_number,
+    }
+
+
+@post("/french-ranking/link-candidates/{candidate_id:int}/ignore", status_code=200)
+async def ignore_french_ranking_link_candidate(
+    candidate_id: int, request: Request, session: AsyncSession
+) -> dict:
+    require_admin(request)
+    try:
+        await ignore_candidate(session, candidate_id)
+    except LookupError as exc:
+        raise NotFoundException(detail=str(exc)) from exc
+    await session.commit()
+    return {"status": "ignored"}
+
+
 router = Router(
     path="/api/admin",
     route_handlers=[
@@ -298,6 +393,10 @@ router = Router(
         archive_account_request,
         unarchive_account_request,
         archive_all_account_requests,
+        link_french_ranking,
+        list_french_ranking_link_candidates,
+        accept_french_ranking_link_candidate,
+        ignore_french_ranking_link_candidate,
     ],
     dependencies={"session": Provide(get_session)},
 )
