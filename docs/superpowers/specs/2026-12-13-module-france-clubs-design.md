@@ -267,8 +267,10 @@ HTML5 natif (pas de nouvelle bibliothèque).
 
 ## MCP
 
-Un outil en lecture `france_clubs_ideal_team(season?)` → `POST /optimize` avec les
-réglages partagés ; ajout à la liste blanche de `loopback.py` (POST) ; refusé au rôle
+Un outil en lecture `france_clubs_ideal_team(season)` (saison obligatoire, format
+`AAAA-AAAA`) → `GET /api/france-clubs/{season}/ideal-team` avec les réglages partagés
+(composition, remplaçants, évaluation, noms des patineurs) ; ajout à la liste blanche de
+lecture de `loopback.py` (`^/api/france-clubs/\d{4}-\d{4}/ideal-team$`) ; refusé au rôle
 `skater`. Mise à jour du glossaire.
 
 ## Tests
