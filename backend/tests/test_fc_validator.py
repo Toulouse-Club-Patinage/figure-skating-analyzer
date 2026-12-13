@@ -72,13 +72,8 @@ def test_division_hors_filiere():
     assert rules_of(ev) == ["division_hors_filiere"]
 
 
-def test_r3_en_d1_et_exception():
+def test_r3_en_d1_toujours_permis():
     ev = run([cand(1, level="R3"), cand(2)], [tit(1, "D1"), tit(2, "D1")])
-    assert rules_of(ev) == ["r3_en_d1"]
-    ev = run([cand(1, level="R3", d1_exception=True), cand(2)], [tit(1, "D1"), tit(2, "D1")])
-    assert ev.violations == []
-    ev = run([cand(1, level="R3"), cand(2)], [tit(1, "D1"), tit(2, "D1")],
-             rules=Rules(allow_r3_in_d1=True))
     assert ev.violations == []
 
 
@@ -92,7 +87,8 @@ def test_surclassement_au_dela():
     ev = run([cand(1, age="Minime"), cand(2, age="Junior")],
              [tit(1, "D3", "Junior"), tit(2, "D3", "Junior")])
     [v] = ev.violations
-    assert (v.rule, v.severity) == ("surclassement", "warning")
+    assert (v.rule, v.severity) == ("surclassement", "error")
+    assert "une seule catégorie" in v.message
     # un cran de surclassement : permis
     ev = run([cand(1, age="Minime"), cand(2)], [tit(1, "D3"), tit(2, "D3")])
     assert ev.violations == []

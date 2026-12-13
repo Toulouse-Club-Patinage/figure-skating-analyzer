@@ -59,10 +59,10 @@ async def test_rules_from_ignore_les_valeurs_invalides():
     row = FranceClubsSeason(
         season=SEASON,
         reference_modes={},
-        rules={"max_upgrade": 2, "inconnue": 1, "reliability_threshold": -4,
+        rules={"reliability_threshold": 5, "inconnue": 1,
                "engaged_divisions": ["D4"], "allow_r3_in_d1": "oui"},
     )
-    assert settings_store.rules_from(row) == Rules(max_upgrade=2)
+    assert settings_store.rules_from(row) == Rules(reliability_threshold=5)
 
 
 async def test_get_season_creation_concurrente(db_session, monkeypatch):
@@ -70,7 +70,7 @@ async def test_get_season_creation_concurrente(db_session, monkeypatch):
     from tests.conftest import _test_session_factory
 
     async with _test_session_factory() as other:
-        other.add(FranceClubsSeason(season=SEASON, reference_modes={}, rules={"max_upgrade": 2}))
+        other.add(FranceClubsSeason(season=SEASON, reference_modes={}, rules={"reliability_threshold": 5}))
         await other.commit()
 
     real_execute = db_session.execute
@@ -88,7 +88,7 @@ async def test_get_season_creation_concurrente(db_session, monkeypatch):
 
     monkeypatch.setattr(db_session, "execute", first_read_misses)
     row = await settings_store.get_season(db_session, SEASON)
-    assert row.rules == {"max_upgrade": 2}
+    assert row.rules == {"reliability_threshold": 5}
     # la session reste utilisable
     monkeypatch.undo()
     assert (await db_session.execute(select(FranceClubsSeason))).scalars().all() == [row]

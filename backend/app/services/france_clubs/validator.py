@@ -97,9 +97,9 @@ def _check_entry(c: Candidate, e: Entry, rules: Rules) -> list[Violation]:
                 book_ref=BOOK_COMPOSITION, **common))
         elif gap > rules.max_upgrade:
             out.append(Violation(
-                "surclassement", "warning",
-                f"{where} : {c.name} ({c.age_category}) est surclassé(e) de {gap} catégories, "
-                f"au-delà de la limite de {rules.max_upgrade} retenue.",
+                "surclassement", "error",
+                f"{where} : {c.name} ({c.age_category}) est surclassé(e) de {gap} catégories ; "
+                f"le surclassement est limité à une seule catégorie.",
                 book_ref=BOOK_COMPOSITION, **common))
 
     # Division selon la filière
@@ -109,19 +109,12 @@ def _check_entry(c: Candidate, e: Entry, rules: Rules) -> list[Violation]:
             f"{where} : division inconnue (D1, D2 ou D3 attendue).",
             book_ref=BOOK_COMPOSITION, **common))
     elif e.division not in allowed_divisions(c, rules):
-        if c.level == "R3" and e.division == "D1":
-            out.append(Violation(
-                "r3_en_d1", "error",
-                f"{where} : {c.name} est de niveau R3 et ne peut pas patiner en D1 sans "
-                f"exception ni règle « R3 en D1 ».",
-                book_ref=BOOK_COMPOSITION, **common))
-        else:
-            level = {"N": "national", "F": "fédéral"}.get(c.level or "", None)
-            reason = f"de niveau {level}" if level else "de niveau inconnu"
-            out.append(Violation(
-                "division_hors_filiere", "error",
-                f"{where} : {c.name} est {reason} et ne peut pas patiner en {e.division}.",
-                book_ref=BOOK_COMPOSITION, **common))
+        level = {"N": "national", "F": "fédéral"}.get(c.level or "", None)
+        reason = f"de niveau {level}" if level else "de niveau inconnu"
+        out.append(Violation(
+            "division_hors_filiere", "error",
+            f"{where} : {c.name} est {reason} et ne peut pas patiner en {e.division}.",
+            book_ref=BOOK_COMPOSITION, **common))
     return out
 
 

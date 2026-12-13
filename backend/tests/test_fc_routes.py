@@ -102,7 +102,7 @@ async def test_overrides_non_persistes(client, db_session, coach_token):
     over = (await client.post(BASE + "/evaluate", json={
         "composition": comp_,
         "score_overrides": {str(ids["Ana"]): 80.0},
-        "rules": {"max_upgrade": 0},
+        "rules": {"reliability_threshold": 3},
     }, headers=auth(coach_token))).json()
     assert over["total"] > base["total"]
     auto = (await client.post(BASE + "/evaluate", json={
@@ -116,7 +116,7 @@ async def test_overrides_non_persistes(client, db_session, coach_token):
     ana = next(s for s in skaters if s["skater_id"] == ids["Ana"])
     assert ana["score_override"] is None and ana["effective_score"] == 40.0
     rules = (await client.get(BASE + "/rules", headers=auth(coach_token))).json()
-    assert rules["max_upgrade"] == 1
+    assert rules["reliability_threshold"] == 8
 
 
 async def test_score_override_null_revient_a_l_auto(client, db_session, coach_token):
@@ -148,7 +148,7 @@ async def test_composition_invalide_400(client, db_session, coach_token):
         {"composition": [], "score_overrides": {"abc": 3}},
         {"composition": [], "score_overrides": {str(sid): -3}},
         {"composition": [], "reference_modes": {"Inconnue": {"D1": "auto"}}},
-        {"composition": [], "rules": {"max_upgrade": "x"}},
+        {"composition": [], "rules": {"reliability_threshold": "x"}},
     ]
     for body in bad:
         r = await client.post(BASE + "/evaluate", json=body, headers=auth(coach_token))

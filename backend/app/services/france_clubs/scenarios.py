@@ -5,8 +5,8 @@ partagés du moment : le scénario reproduit ce que l'entraîneur voyait. Ensuit
 s'évalue avec SES réglages (bascules absentes = CSNPA, scores absents = calcul
 automatique, règles absentes = défauts), indépendamment des réglages partagés.
 
-Limite : les autres surcharges des patineurs (catégorie d'âge, sexe, niveau, inclusion,
-exception D1) ne sont pas dans l'instantané ; ce sont celles du moment de la relecture.
+Limite : les autres surcharges des patineurs (catégorie d'âge, sexe, niveau, inclusion)
+ne sont pas dans l'instantané ; ce sont celles du moment de la relecture.
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ async def shared_snapshot(session: AsyncSession, season: str) -> dict:
         "reference_modes": dict(row.reference_modes or {}),
         "score_overrides": {str(sid): st.score_override for sid, st in settings.items()
                             if st.score_override is not None},
-        "rules": {**asdict(rules), "engaged_divisions": list(rules.engaged_divisions)},
+        "rules": settings_store.rules_dict(rules),
     }
 
 

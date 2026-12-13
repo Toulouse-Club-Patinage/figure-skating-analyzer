@@ -83,10 +83,8 @@ def allowed_divisions(c: Candidate, rules: Rules) -> tuple[str, ...]:
         return ("D1",)
     if c.level == "F":
         return ("D1", "D2")
-    if c.level == "R":
-        return DIVISIONS
-    if c.level == "R3":
-        return DIVISIONS if (rules.allow_r3_in_d1 or c.d1_exception) else ("D2", "D3")
+    if c.level in ("R", "R3"):
+        return DIVISIONS  # un R3 peut toujours patiner en D1
     return ()
 
 

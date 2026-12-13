@@ -15,7 +15,8 @@ Role = Literal["titular", "substitute"]
 
 @dataclass(frozen=True)
 class Rules:
-    allow_r3_in_d1: bool = False
+    # Surclassement : une catégorie au-dessus au plus. Fixé par le club, ce n'est pas un
+    # réglage de saison (jamais lu ni écrit par l'API) ; seuls les tests le mettent à 0.
     max_upgrade: int = 1
     engaged_divisions: tuple[str, ...] = DIVISIONS
     reliability_threshold: int = 8
@@ -29,7 +30,6 @@ class Candidate:
     gender: Gender | None
     level: Level | None
     score: float | None
-    d1_exception: bool = False
 
 
 @dataclass(frozen=True)

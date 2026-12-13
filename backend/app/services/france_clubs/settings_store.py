@@ -19,7 +19,10 @@ from app.services.team_scoring import DEFAULT_MEDIANS
 REFERENCE_MODES = ("csnpa", "auto")
 LEVELS = ("N", "F", "R", "R3")
 GENDERS = ("F", "H")
-_MAX_UPGRADE = len(AGES) - 1
+# Anciennes règles devenues fixes (R3 toujours permis en D1, surclassement d'une
+# catégorie au plus) : ignorées en lecture comme en écriture, y compris dans les
+# scénarios enregistrés avant ce changement.
+LEGACY_RULES = ("allow_r3_in_d1", "max_upgrade")
 
 
 async def get_season(session: AsyncSession, season: str) -> FranceClubsSeason:
@@ -49,17 +52,9 @@ def _validated_rules(data: dict) -> dict:
         raise ValueError("Les règles doivent être un objet.")
     out: dict = {}
     for name, value in data.items():
-        if name == "allow_r3_in_d1":
-            if not isinstance(value, bool):
-                raise ValueError("« R3 en D1 » doit valoir vrai ou faux.")
-            out[name] = value
-        elif name == "max_upgrade":
-            if not _is_int(value) or not 0 <= value <= _MAX_UPGRADE:
-                raise ValueError(
-                    f"Le surclassement maximal doit être un entier entre 0 et {_MAX_UPGRADE}."
-                )
-            out[name] = value
-        elif name == "engaged_divisions":
+        if name in LEGACY_RULES:
+            continue
+        if name == "engaged_divisions":
             if not isinstance(value, (list, tuple)) or any(d not in DIVISIONS for d in value):
                 raise ValueError("Divisions engagées : seules D1, D2 et D3 sont possibles.")
             if not value:
@@ -84,11 +79,17 @@ def rules_from_data(stored: dict | None) -> Rules:
             continue
     defaults = Rules()
     return Rules(
-        allow_r3_in_d1=data.get("allow_r3_in_d1", defaults.allow_r3_in_d1),
-        max_upgrade=data.get("max_upgrade", defaults.max_upgrade),
         engaged_divisions=tuple(data.get("engaged_divisions", defaults.engaged_divisions)),
         reliability_threshold=data.get("reliability_threshold", defaults.reliability_threshold),
     )
+
+
+def rules_dict(rules: Rules) -> dict:
+    """Règles de saison exposées par l'API et figées dans les scénarios."""
+    return {
+        "engaged_divisions": list(rules.engaged_divisions),
+        "reliability_threshold": rules.reliability_threshold,
+    }
 
 
 def validate_rules(data: dict) -> dict:
@@ -187,11 +188,6 @@ def _validated_skater_setting(data: dict) -> dict:
         elif name == "level_override":
             if value is not None and value not in LEVELS:
                 raise ValueError(f"Niveau inconnu : {value!r} (N, F, R ou R3).")
-        elif name == "d1_exception":
-            if value is None:
-                value = False  # null = retour au défaut
-            elif not isinstance(value, bool):
-                raise ValueError("L'exception D1 doit valoir vrai, faux ou null.")
         else:
             raise ValueError(f"Réglage inconnu : {name!r}.")
         out[name] = value

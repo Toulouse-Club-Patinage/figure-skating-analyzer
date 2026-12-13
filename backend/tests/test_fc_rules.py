@@ -51,9 +51,8 @@ def test_allowed_divisions():
     assert allowed_divisions(cand(level="N"), Rules()) == ("D1",)
     assert allowed_divisions(cand(level="F"), Rules()) == ("D1", "D2")
     assert allowed_divisions(cand(level="R"), Rules()) == DIVISIONS
-    assert allowed_divisions(cand(level="R3"), Rules()) == ("D2", "D3")
-    assert allowed_divisions(cand(level="R3", d1_exception=True), Rules()) == DIVISIONS
-    assert allowed_divisions(cand(level="R3"), Rules(allow_r3_in_d1=True)) == DIVISIONS
+    # Un R3 peut toujours patiner en D1 (décision du club, pas de réglage).
+    assert allowed_divisions(cand(level="R3"), Rules()) == DIVISIONS
     assert allowed_divisions(cand(level=None), Rules()) == ()
 
 
@@ -62,7 +61,11 @@ def test_allowed_ages():
     assert allowed_ages(cand(age_category="Senior"), Rules()) == ("Senior",)
     assert allowed_ages(cand(age_category=None), Rules()) == ()
     assert allowed_ages(cand(age_category="Minime"), Rules(max_upgrade=0)) == ("Minime",)
-    assert allowed_ages(cand(age_category="Novice"), Rules(max_upgrade=5)) == ("Novice", "Junior", "Senior")
+
+
+def test_surclassement_limite_a_une_categorie():
+    assert Rules().max_upgrade == 1
+    assert allowed_ages(cand(age_category="Poussin"), Rules()) == ("Poussin", "Benjamin")
 
 
 def test_reference_key_roundtrip():

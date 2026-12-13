@@ -210,7 +210,7 @@ async def test_payload_partiel_complete_par_les_reglages_partages(client, db_ses
                                                {"score_override": 52.0})
     await settings_store.set_reference_modes(db_session, SEASON,
                                              {"Novices dames": {"D3": "auto"}})
-    await settings_store.set_rules(db_session, SEASON, {"max_upgrade": 2})
+    await settings_store.set_rules(db_session, SEASON, {"reliability_threshold": 5})
     await db_session.commit()
     composition = _payload(ids)["composition"]
     ev = (await client.post(BASE + "/evaluate", json={"composition": composition},
@@ -223,7 +223,7 @@ async def test_payload_partiel_complete_par_les_reglages_partages(client, db_ses
     assert created["evaluation"]["total"] == ev["total"]
     assert created["payload"]["score_overrides"] == {str(ids["Ana"]): 52.0}
     assert created["payload"]["reference_modes"] == {"Novices dames": {"D3": "auto"}}
-    assert created["payload"]["rules"]["max_upgrade"] == 2
+    assert created["payload"]["rules"] == {"engaged_divisions": ["D1", "D2", "D3"], "reliability_threshold": 5}
     [item] = (await client.get(BASE + "/scenarios", headers=auth(coach_token))).json()
     assert item["total"] == ev["total"]
 

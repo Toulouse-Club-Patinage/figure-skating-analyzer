@@ -67,7 +67,7 @@ async def test_sexe_et_niveau_depuis_le_score(db_session):
     row = (await build_roster(db_session, SEASON))[0]
     assert row.candidate.gender == "F" and row.candidate.level == "R3"
     assert row.candidate.age_category is None and row.linked is False
-    assert row.allowed_divisions == ("D2", "D3")
+    assert row.allowed_divisions == ("D1", "D2", "D3")  # R3 : D1 toujours possible
     assert row.included is True  # score cette saison
 
 
@@ -169,11 +169,11 @@ async def test_routes_droits(client, db_session, reader_token, coach_token, skat
     for path in ("/skaters", "/references", "/rules"):
         assert (await client.get(BASE + path, headers=auth(reader_token))).status_code == 200
         assert (await client.get(BASE + path, headers=auth(skater_token))).status_code == 403
-    body = {"max_upgrade": 2}
+    body = {"reliability_threshold": 5}
     assert (await client.put(BASE + "/rules", json=body,
                              headers=auth(reader_token))).status_code == 403
     r = await client.put(BASE + "/rules", json=body, headers=auth(coach_token))
-    assert r.status_code == 200 and r.json()["max_upgrade"] == 2
+    assert r.status_code == 200 and r.json()["reliability_threshold"] == 5
     put = f"{BASE}/skaters/{s.id}"
     assert (await client.put(put, json={"included": False},
                              headers=auth(reader_token))).status_code == 403
@@ -256,12 +256,11 @@ async def test_references_et_bascules(client, db_session, coach_token, reader_to
 
 
 async def test_rules_invalides_400(client, db_session, coach_token):
-    r = await client.put(BASE + "/rules", json={"max_upgrade": "beaucoup"},
+    r = await client.put(BASE + "/rules", json={"reliability_threshold": "beaucoup"},
                          headers=auth(coach_token))
     assert r.status_code == 400
     r = await client.get(BASE + "/rules", headers=auth(coach_token))
-    assert r.json() == {"allow_r3_in_d1": False, "max_upgrade": 1,
-                        "engaged_divisions": ["D1", "D2", "D3"], "reliability_threshold": 8}
+    assert r.json() == {"engaged_divisions": ["D1", "D2", "D3"], "reliability_threshold": 8}
 
 
 # ── Relecture : niveau hors France Clubs, appartenance au club, casse ──────────

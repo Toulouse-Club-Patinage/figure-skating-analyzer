@@ -50,10 +50,7 @@ def _object(data: Any, what: str = "Le corps de la requête") -> dict:
     return data
 
 
-def rules_dict(rules: Rules) -> dict:
-    out = asdict(rules)
-    out["engaged_divisions"] = list(rules.engaged_divisions)
-    return out
+rules_dict = settings_store.rules_dict
 
 
 def slider_max(row: RosterRow, refs: References, rules: Rules) -> float:

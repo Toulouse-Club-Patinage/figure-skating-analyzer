@@ -45,6 +45,8 @@ class FranceClubsSkaterSetting(Base):
     age_category_override: Mapped[str | None] = mapped_column(String(20), nullable=True)
     gender_override: Mapped[str | None] = mapped_column(String(1), nullable=True)
     level_override: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    # Obsolète (un R3 peut toujours patiner en D1) : colonne conservée pour les bases
+    # existantes, plus lue ni écrite par l'application.
     d1_exception: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="0"
     )

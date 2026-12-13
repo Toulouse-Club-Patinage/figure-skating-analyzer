@@ -40,7 +40,7 @@ def test_coulissage_avec_cascade():
     result = propose_substitutes(cands, titulars, refs, Rules())
     proposals, coverage = result["D1"]
     by_id = {p.skater_id: p for p in proposals}
-    assert 5 not in by_id  # R3 : pas de D1
+    assert by_id[5].titular_elsewhere is None  # R3 : la D1 est possible, remplaçant direct
     p4 = by_id[4]
     assert p4.titular_elsewhere == "D2 Novice F"
     # 5,0 en D1 − 6,67 perdus en D2 + 10,0 de la R3 qui reprend sa place
@@ -49,9 +49,8 @@ def test_coulissage_avec_cascade():
     assert cover.cascade == ("D2", 5, 10.0)
     slot1 = next(s for s in coverage if s.titular_id == 1)
     assert (slot1.best_id, slot1.best_points) == (4, 8.33)
-    # D2 : la R3 non titulaire couvre directement
-    d2_ids = [p.skater_id for p in result["D2"][0]]
-    assert 5 in d2_ids
+    # La R3 non titulaire couvre directement les titulaires de D1.
+    assert {c.titular_id for c in by_id[5].covers} == {1, 2}
 
 
 def test_cascade_sans_recomblement():

@@ -34,7 +34,7 @@ from app.services.french_ranking.linking import club_names
 
 _SCORE_GENDER = {"Femme": "F", "Homme": "H"}
 _FR_SEX = {"F": "F", "M": "H", "H": "H"}
-OVERRIDE_FIELDS = ("age_category_override", "gender_override", "level_override", "d1_exception")
+OVERRIDE_FIELDS = ("age_category_override", "gender_override", "level_override")
 
 
 @dataclass
@@ -47,7 +47,7 @@ class RosterRow:
     auto_score: float | None
     auto_label: str
     score_override: float | None
-    overrides: dict = field(default_factory=dict)  # age/gender/level/d1_exception saisis
+    overrides: dict = field(default_factory=dict)  # age/gender/level saisis
 
 
 @dataclass(frozen=True)
@@ -229,11 +229,9 @@ async def _build(session: AsyncSession, season: str, rules: Rules) -> list[Roste
             gender=gender,
             level=level,
             score=effective,
-            d1_exception=bool(setting.d1_exception) if setting else False,
         )
         overrides = {name: (getattr(setting, name) if setting else None)
                      for name in OVERRIDE_FIELDS}
-        overrides["d1_exception"] = bool(overrides["d1_exception"])
         rows.append(RosterRow(
             candidate=candidate,
             included=included,

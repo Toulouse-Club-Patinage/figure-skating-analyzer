@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.models.app_settings import AppSettings
 from app.models.competition import Competition
-from app.models.france_clubs import FranceClubsSkaterSetting
+from app.models.france_clubs import FranceClubsSeason, FranceClubsSkaterSetting
 from app.models.score import Score
 from app.models.skater import Skater
 from app.services.france_clubs import settings_store
@@ -117,24 +117,21 @@ async def test_get_season_et_regles_par_defaut(db_session):
 
 async def test_set_rules(db_session):
     rules = await settings_store.set_rules(
-        db_session, SEASON, {"max_upgrade": 2, "engaged_divisions": ["D3", "D1"]}
+        db_session, SEASON, {"reliability_threshold": 5, "engaged_divisions": ["D3", "D1"]}
     )
-    assert rules == Rules(max_upgrade=2, engaged_divisions=("D1", "D3"))
+    assert rules == Rules(reliability_threshold=5, engaged_divisions=("D1", "D3"))
     # mise à jour partielle : les autres règles sont conservées
-    rules = await settings_store.set_rules(db_session, SEASON, {"allow_r3_in_d1": True})
-    assert rules == Rules(allow_r3_in_d1=True, max_upgrade=2, engaged_divisions=("D1", "D3"))
+    rules = await settings_store.set_rules(db_session, SEASON, {"reliability_threshold": 6})
+    assert rules == Rules(reliability_threshold=6, engaged_divisions=("D1", "D3"))
     row = await settings_store.get_season(db_session, SEASON)
     assert settings_store.rules_from(row) == rules
 
 
 @pytest.mark.parametrize("data", [
-    {"max_upgrade": -1},
-    {"max_upgrade": "1"},
     {"engaged_divisions": ["D4"]},
     {"engaged_divisions": "D1"},
     {"engaged_divisions": []},
     {"reliability_threshold": 0},
-    {"allow_r3_in_d1": "oui"},
     {"inconnue": 1},
 ])
 async def test_set_rules_invalide(db_session, data):
@@ -164,25 +161,21 @@ async def test_upsert_skater_setting(db_session):
     row = await settings_store.upsert_skater_setting(
         db_session, SEASON, sk.id, {"score_override": 31.5, "age_category_override": "Novice"}
     )
-    assert row.score_override == 31.5 and row.d1_exception is False and row.included is None
+    assert row.score_override == 31.5 and row.included is None
     row2 = await settings_store.upsert_skater_setting(
         db_session, SEASON, sk.id, {"score_override": None, "included": False}
     )
     assert row2.id == row.id
     assert row2.score_override is None and row2.age_category_override == "Novice"
     assert row2.included is False
-    row3 = await settings_store.upsert_skater_setting(db_session, SEASON, sk.id, {"d1_exception": True})
-    assert row3.d1_exception is True
-    row4 = await settings_store.upsert_skater_setting(db_session, SEASON, sk.id, {"d1_exception": None})
-    assert row4.d1_exception is False
-    assert (await settings_store.skater_settings(db_session, SEASON)) == {sk.id: row4}
+    assert (await settings_store.skater_settings(db_session, SEASON)) == {sk.id: row2}
     assert (await settings_store.skater_settings(db_session, "2025-2026")) == {}
 
 
 @pytest.mark.parametrize("data", [
     {"age_category_override": "Adulte"}, {"gender_override": "X"},
     {"level_override": "R2"}, {"score_override": -3}, {"score_override": "abc"},
-    {"d1_exception": "oui"}, {"inconnu": 1},
+    {"d1_exception": True}, {"inconnu": 1},
 ])
 async def test_upsert_skater_setting_invalide(db_session, data):
     sk = Skater(first_name="Bob", last_name="FICTIF")
@@ -216,3 +209,18 @@ async def test_fusion_patineurs(client, admin_token, db_session):
     rows = (await db_session.execute(select(FranceClubsSkaterSetting))).scalars().all()
     got = sorted((r.season, r.skater_id, r.score_override) for r in rows)
     assert got == [("2025-2026", a_id, 25.0), (SEASON, a_id, 30.0)]
+
+
+async def test_anciennes_regles_ignorees(db_session):
+    """« R3 en D1 » et « surclassement maximum » ne sont plus des réglages : ignorés."""
+    rules = await settings_store.set_rules(
+        db_session, SEASON, {"allow_r3_in_d1": True, "max_upgrade": 3, "reliability_threshold": 4}
+    )
+    assert rules == Rules(reliability_threshold=4)
+    row = await settings_store.get_season(db_session, SEASON)
+    assert row.rules == {"reliability_threshold": 4}
+    stored = FranceClubsSeason(season="2030-2031", reference_modes={},
+                               rules={"allow_r3_in_d1": True, "max_upgrade": 3})
+    assert settings_store.rules_from(stored) == Rules()
+    assert settings_store.rules_dict(Rules()) == {
+        "engaged_divisions": ["D1", "D2", "D3"], "reliability_threshold": 8}
