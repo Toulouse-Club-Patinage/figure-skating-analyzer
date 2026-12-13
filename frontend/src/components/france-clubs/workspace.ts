@@ -1,4 +1,4 @@
-import type { FcEntry, FcSettingsOverride } from "../../api/client";
+import type { FcEntry, FcSettingsOverride, FcSubstitutes } from "../../api/client";
 
 export type FcTab = "references" | "skaters" | "team" | "scenarios";
 
@@ -11,6 +11,9 @@ export type FcTab = "references" | "skaters" | "team" | "scenarios";
  *   partagés (renseignés quand on ouvre un scénario).
  * - `dirty` : modifications non enregistrées ; la page demande confirmation avant
  *   de changer de sous-onglet ou de saison et pose un `beforeunload`.
+ * - `saved` : composition de référence (dernier optimum, scénario ouvert ou
+ *   enregistré) ; `dirty` = la composition en diffère (`isDirty`).
+ * - `proposals` : dernière proposition de remplaçants (sous-titres « couvre … »).
  * - `openTab` : bascule de sous-onglet (ex. « Ouvrir » un scénario → Équipe),
  *   sans confirmation (l'appelant sait ce qu'il fait).
  */
@@ -23,6 +26,10 @@ export interface FcWorkspace {
   setSettings: (s: FcSettingsOverride) => void;
   dirty: boolean;
   setDirty: (d: boolean) => void;
+  saved: FcEntry[];
+  setSaved: (c: FcEntry[]) => void;
+  proposals: FcSubstitutes | null;
+  setProposals: (p: FcSubstitutes | null) => void;
   openTab: (tab: FcTab) => void;
 }
 

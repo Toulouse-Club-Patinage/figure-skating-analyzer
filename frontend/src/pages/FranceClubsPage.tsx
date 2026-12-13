@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, type FcEntry, type FcSettingsOverride } from "../api/client";
+import { api, type FcEntry, type FcSettingsOverride, type FcSubstitutes } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import ClubTabBar from "../components/ClubTabBar";
 import ReferencesTab from "../components/france-clubs/ReferencesTab";
+import ScenariosTab from "../components/france-clubs/ScenariosTab";
 import SkatersTab from "../components/france-clubs/SkatersTab";
+import TeamTab from "../components/france-clubs/TeamTab";
 import { UNSAVED_MESSAGE, type FcTab, type FcWorkspace } from "../components/france-clubs/workspace";
 
 const TABS: { id: FcTab; label: string }[] = [
@@ -13,18 +15,6 @@ const TABS: { id: FcTab; label: string }[] = [
   { id: "team", label: "Équipe" },
   { id: "scenarios", label: "Scénarios" },
 ];
-
-/** Onglets Équipe et Scénarios : livrés par un autre lot (tâches 14 et 15). */
-function ComingSoon({ workspace }: { workspace: FcWorkspace }) {
-  return (
-    <div
-      className="bg-surface-container-low rounded-2xl p-8 text-center text-sm text-on-surface-variant"
-      data-composition-size={workspace.composition.length}
-    >
-      Bientôt disponible
-    </div>
-  );
-}
 
 export default function FranceClubsPage() {
   const { user } = useAuth();
@@ -48,6 +38,8 @@ export default function FranceClubsPage() {
   const [composition, setComposition] = useState<FcEntry[]>([]);
   const [settings, setSettings] = useState<FcSettingsOverride>({});
   const [dirty, setDirty] = useState(false);
+  const [saved, setSaved] = useState<FcEntry[]>([]);
+  const [proposals, setProposals] = useState<FcSubstitutes | null>(null);
 
   useEffect(() => {
     if (!dirty) return;
@@ -61,9 +53,9 @@ export default function FranceClubsPage() {
 
   const confirmLeave = () => !dirty || window.confirm(UNSAVED_MESSAGE);
 
+  // Changer de sous-onglet ne perd rien : la composition est conservée ici.
   const changeTab = (next: FcTab) => {
-    if (next === tab || !confirmLeave()) return;
-    setTab(next);
+    if (next !== tab) setTab(next);
   };
 
   const changeSeason = (next: string) => {
@@ -71,6 +63,8 @@ export default function FranceClubsPage() {
     setSelectedSeason(next);
     setComposition([]);
     setSettings({});
+    setSaved([]);
+    setProposals(null);
     setDirty(false);
   };
 
@@ -88,13 +82,17 @@ export default function FranceClubsPage() {
         setSettings,
         dirty,
         setDirty,
+        saved,
+        setSaved,
+        proposals,
+        setProposals,
         openTab: setTab,
       }
     : null;
 
   return (
     <div className="p-6 space-y-6 font-body">
-      <ClubTabBar />
+      <ClubTabBar onNavigate={confirmLeave} />
       <div>
         <h1 className="text-2xl font-extrabold font-headline text-on-surface">France Clubs</h1>
         <p className="text-sm text-on-surface-variant mt-1">
@@ -146,8 +144,10 @@ export default function FranceClubsPage() {
         <ReferencesTab season={workspace.season} canWrite={canWrite} />
       ) : tab === "skaters" ? (
         <SkatersTab season={workspace.season} canWrite={canWrite} />
+      ) : tab === "team" ? (
+        <TeamTab workspace={workspace} />
       ) : (
-        <ComingSoon workspace={workspace} />
+        <ScenariosTab workspace={workspace} />
       )}
     </div>
   );

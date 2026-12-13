@@ -1,0 +1,142 @@
+import type {
+  FcEntry,
+  FcEntryResult,
+  FcReferenceCell,
+  FcReferenceModes,
+  FcRole,
+  FcRules,
+  FcScenarioPayload,
+  FcSettingsOverride,
+  FcSkater,
+  FcSubstitutes,
+  FcViolation,
+} from "../../api/client";
+import { FC_AGES } from "./sliderBounds";
+
+/*
+ * Composition en cours de l'onglet Équipe : fonctions pures, sans mutation.
+ * Une entrée est désignée par (patineur, division) : un patineur n'a qu'une
+ * place par division (sinon le validateur signale le doublon).
+ */
+
+const same = (e: FcEntry, skaterId: number, division: string) =>
+  e.skater_id === skaterId && e.division === division;
+
+export function moveToDivision(c: FcEntry[], skaterId: number, from: string, to: string): FcEntry[] {
+  return c.map((e) => (same(e, skaterId, from) ? { ...e, division: to } : { ...e }));
+}
+
+export function setRole(c: FcEntry[], skaterId: number, division: string, role: FcRole): FcEntry[] {
+  return c.map((e) => (same(e, skaterId, division) ? { ...e, role } : { ...e }));
+}
+
+export function setAgeCategory(c: FcEntry[], skaterId: number, division: string, age: string): FcEntry[] {
+  return c.map((e) => (same(e, skaterId, division) ? { ...e, age_category: age } : { ...e }));
+}
+
+export function removeEntry(c: FcEntry[], skaterId: number, division: string): FcEntry[] {
+  return c.filter((e) => !same(e, skaterId, division)).map((e) => ({ ...e }));
+}
+
+export function addEntry(c: FcEntry[], e: FcEntry): FcEntry[] {
+  return [...c.map((x) => ({ ...x })), { ...e }];
+}
+
+export function entryKey(e: FcEntry): string {
+  return `${e.skater_id}|${e.division}|${e.age_category}|${e.gender}|${e.role}`;
+}
+
+/** Vrai si les deux compositions diffèrent (comparaison indépendante de l'ordre). */
+export function isDirty(c: FcEntry[], saved: FcEntry[]): boolean {
+  if (c.length !== saved.length) return true;
+  const a = c.map(entryKey).sort();
+  const b = saved.map(entryKey).sort();
+  return a.some((k, i) => k !== b[i]);
+}
+
+/** Catégories où le patineur peut être engagé : la sienne puis jusqu'à `maxUpgrade` au-dessus. */
+export function allowedAges(age: string | null, maxUpgrade: number): string[] {
+  const i = age ? (FC_AGES as readonly string[]).indexOf(age) : -1;
+  if (i < 0) return [];
+  return FC_AGES.slice(i, i + Math.max(0, maxUpgrade) + 1);
+}
+
+/** Remplace les remplaçants des divisions proposées par la proposition ; le reste est conservé. */
+export function applySubstitutes(c: FcEntry[], subs: FcSubstitutes): FcEntry[] {
+  const divisions = new Set(Object.keys(subs));
+  const kept = c.filter((e) => !(e.role === "substitute" && divisions.has(e.division))).map((e) => ({ ...e }));
+  const added: FcEntry[] = [];
+  for (const [division, { proposals }] of Object.entries(subs)) {
+    for (const p of proposals) {
+      added.push({
+        skater_id: p.skater_id,
+        division,
+        age_category: p.age_category,
+        gender: p.gender,
+        role: "substitute",
+      });
+    }
+  }
+  return [...kept, ...added];
+}
+
+/** Résultat (points, référence) d'une entrée précise de la composition. */
+export function entryResult(
+  ev: { entries: FcEntryResult[] } | undefined,
+  e: FcEntry,
+): FcEntryResult | undefined {
+  const key = entryKey(e);
+  return ev?.entries.find((r) => entryKey(r.entry) === key);
+}
+
+/** Violations qui citent cette carte (même patineur, même division ou toutes divisions). */
+export function violationsFor(violations: FcViolation[], e: FcEntry): FcViolation[] {
+  return violations.filter(
+    (v) => v.skater_id === e.skater_id && (v.division == null || v.division === e.division),
+  );
+}
+
+/** Règles effectives : règles partagées + règles propres à la composition ouverte. */
+export function mergeRules(shared: FcRules, own: Partial<FcRules> | undefined): FcRules {
+  return { ...shared, ...(own ?? {}) };
+}
+
+/**
+ * Instantané à enregistrer : un scénario s'évalue seul (bascule absente = CSNPA,
+ * score absent = auto, règle absente = défaut), on y met donc les bascules,
+ * ajustements et règles EFFECTIFS (partagés + réglages propres en cours).
+ */
+export function effectivePayload(
+  composition: FcEntry[],
+  cells: FcReferenceCell[],
+  skaters: FcSkater[],
+  sharedRules: FcRules,
+  settings: FcSettingsOverride,
+): FcScenarioPayload {
+  const modes: FcReferenceModes = {};
+  const setMode = (key: string, division: string, mode: string) => {
+    if (mode === "auto") (modes[key] ??= {})[division] = "auto";
+    else if (modes[key]) {
+      delete modes[key][division];
+      if (Object.keys(modes[key]).length === 0) delete modes[key];
+    }
+  };
+  for (const c of cells) if (c.mode === "auto") setMode(c.key, c.division, "auto");
+  for (const [key, byDiv] of Object.entries(settings.reference_modes ?? {})) {
+    for (const [division, mode] of Object.entries(byDiv)) setMode(key, division, mode);
+  }
+
+  const scores: Record<string, number | null> = {};
+  for (const s of skaters) if (s.score_override != null) scores[String(s.skater_id)] = s.score_override;
+  for (const [id, value] of Object.entries(settings.score_overrides ?? {})) {
+    if (value == null) delete scores[id];
+    else scores[id] = value;
+  }
+
+  return {
+    composition: composition.map((e) => ({ ...e })),
+    reference_modes: modes,
+    score_overrides: scores,
+    rules: mergeRules(sharedRules, settings.rules),
+  };
+}
