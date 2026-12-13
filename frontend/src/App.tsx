@@ -23,6 +23,7 @@ import SkaterBrowserPage from "./pages/SkaterBrowserPage";
 import SkaterAnalyticsPage from "./pages/SkaterAnalyticsPage";
 import StatsPage from "./pages/StatsPage";
 import ClubCompetitionPage from "./pages/ClubCompetitionPage";
+import FranceClubsPage from "./pages/FranceClubsPage";
 import LoginPage from "./pages/LoginPage";
 import RequestAccountPage from "./pages/RequestAccountPage";
 import AuthorizePage from "./pages/AuthorizePage";
@@ -397,6 +398,7 @@ function AuthenticatedLayout() {
                 <Route path="/competitions/:id" element={<CompetitionPage />} />
                 <Route path="/club/saison" element={<StatsPage />} />
                 <Route path="/club/competition" element={<ClubCompetitionPage />} />
+                <Route path="/club/france-clubs" element={<FranceClubsPage />} />
                 <Route path="/club" element={<Navigate to="/club/saison" replace />} />
                 <Route path="/programme" element={<ProgramBuilderPage />} />
                 <Route path="/profil" element={<ProfilePage />} />
@@ -411,6 +413,7 @@ function AuthenticatedLayout() {
                 <Route path="/patineurs/:id/analyse" element={<SkaterAnalyticsPage />} />
                 <Route path="/club/saison" element={<StatsPage />} />
                 <Route path="/club/competition" element={<ClubCompetitionPage />} />
+                <Route path="/club/france-clubs" element={<FranceClubsPage />} />
                 <Route path="/club" element={<Navigate to="/club/saison" replace />} />
                 <Route path="/stats" element={<Navigate to="/club/saison" replace />} />
                 <Route path="/programme" element={<ProgramBuilderPage />} />

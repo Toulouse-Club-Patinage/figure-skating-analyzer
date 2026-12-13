@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 const tabs = [
   { to: "/club/saison", label: "Saison" },
   { to: "/club/competition", label: "Compétition" },
+  { to: "/club/france-clubs", label: "France Clubs" },
 ];
 
 export default function ClubTabBar() {

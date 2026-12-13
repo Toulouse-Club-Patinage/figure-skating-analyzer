@@ -274,6 +274,28 @@ export interface Skater {
   birth_year: number | null;
   training_tracked: boolean;
   manual_create: boolean;
+  /** Présent sur `GET /skaters/{id}` : profil French Ranking (jamais la date de naissance). */
+  french_ranking?: FrenchRankingProfile | null;
+}
+
+export interface FrenchRankingProfile {
+  licence_number: string;
+  filiere: string | null;
+  age_category: string | null; // catégorie France Clubs de la saison en cours
+}
+
+export interface FrLinkReport {
+  linked: number;
+  pending: number;
+}
+
+export interface FrLinkCandidate {
+  id: number;
+  licence_number: string;
+  ranking_name: string | null;
+  ranking_club: string | null;
+  skater_id: number;
+  skater_name: string;
 }
 
 export interface ImportResult {
@@ -974,6 +996,189 @@ export interface BackupStatus {
   archives: BackupArchive[];
 }
 
+// ─── France Clubs (/api/france-clubs) ────────────────────────────────────────
+
+export type FcGender = "F" | "H";
+export type FcRole = "titular" | "substitute";
+export type FcLevel = "N" | "F" | "R" | "R3";
+export type FcReferenceMode = "csnpa" | "auto";
+/** `{"Novices dames": {"D2": "auto"}}` */
+export type FcReferenceModes = Record<string, Record<string, FcReferenceMode>>;
+
+export interface FcReferenceCell {
+  key: string;                  // ex. "Novices dames"
+  division: string;             // "D1" | "D2" | "D3"
+  csnpa: number | null;
+  auto_mean: number | null;
+  auto_count: number;
+  mode: FcReferenceMode;        // mode réellement appliqué
+  effective: number | null;
+  reliable: boolean;
+}
+
+export interface FcReferences {
+  cells: FcReferenceCell[];
+  threshold: number;
+}
+
+export interface FcRules {
+  allow_r3_in_d1: boolean;
+  max_upgrade: number;
+  engaged_divisions: string[];
+  reliability_threshold: number;
+}
+
+/** Surcharges saisies à la main (null = valeur calculée). */
+export interface FcSkaterOverrides {
+  age_category_override?: string | null;
+  gender_override?: FcGender | null;
+  level_override?: FcLevel | null;
+  d1_exception?: boolean;
+}
+
+export interface FcSkater {
+  skater_id: number;
+  name: string;
+  age_category: string | null;  // catégorie France Clubs effective
+  gender: FcGender | null;
+  level: FcLevel | null;
+  filiere: string | null;
+  allowed_divisions: string[];
+  included: boolean;
+  linked: boolean;              // rapproché du French Ranking
+  auto_score: number | null;
+  auto_label: string;
+  score_override: number | null;
+  effective_score: number | null;
+  overrides: FcSkaterOverrides;
+  slider_max: number;
+}
+
+export interface FcSkaterUpdate {
+  included?: boolean | null;
+  score_override?: number | null;
+  age_category_override?: string | null;
+  gender_override?: FcGender | null;
+  level_override?: FcLevel | null;
+  d1_exception?: boolean;
+}
+
+export interface FcEntry {
+  skater_id: number;
+  division: string;
+  age_category: string;
+  gender: FcGender;
+  role: FcRole;
+}
+
+export interface FcViolation {
+  rule: string;
+  severity: "error" | "warning";
+  message: string;
+  division: string | null;
+  category: string | null;      // ex. "Novice F"
+  skater_id: number | null;
+  book_ref: string | null;
+}
+
+export interface FcEntryResult {
+  entry: FcEntry;
+  reference: number | null;
+  points: number | null;
+}
+
+export interface FcDivisionTotals {
+  points: number;
+  titulars: number;
+  substitutes: number;
+}
+
+export interface FcEvaluation {
+  entries: FcEntryResult[];
+  divisions: Record<string, FcDivisionTotals>;
+  total: number;
+  violations: FcViolation[];
+}
+
+/** Réponse de `POST /evaluate` : l'évaluation, l'optimum avec les mêmes réglages et les noms. */
+export interface FcEvaluateResult extends FcEvaluation {
+  optimum_total: number;
+  names: Record<string, string>; // clés = skater_id en texte (JSON)
+}
+
+export interface FcCover {
+  titular_id: number;
+  points: number;
+  /** [division d'origine, remplaçant de sa place, points] */
+  cascade: [string, number | null, number] | null;
+}
+
+export interface FcSubstituteProposal {
+  skater_id: number;
+  age_category: string;         // catégorie d'engagement
+  gender: FcGender;
+  titular_elsewhere: string | null; // ex. "D2 Novice F"
+  covers: FcCover[];
+}
+
+export interface FcSlotCoverage {
+  titular_id: number;
+  best_id: number | null;
+  best_points: number;
+  second_id: number | null;
+  second_points: number;
+}
+
+export type FcSubstitutes = Record<
+  string,
+  { proposals: FcSubstituteProposal[]; coverage: FcSlotCoverage[] }
+>;
+
+export interface FcOptimizeResult {
+  composition: FcEntry[];       // titulaires + remplaçants
+  total: number;
+  shortfalls: string[];
+  substitutes: FcSubstitutes;
+  evaluation: FcEvaluation;
+}
+
+/** Réglages appliqués par-dessus les réglages partagés, sans les écrire. */
+export interface FcSettingsOverride {
+  reference_modes?: FcReferenceModes;
+  score_overrides?: Record<string, number | null>;
+  rules?: Partial<FcRules>;
+}
+
+export interface FcScenarioPayload {
+  composition: FcEntry[];
+  reference_modes: FcReferenceModes;
+  score_overrides: Record<string, number | null>;
+  rules: Partial<FcRules>;
+}
+
+export interface FcScenarioSummary {
+  id: number;
+  name: string;
+  created_by_name: string | null;
+  updated_at: string | null;
+  total: number;
+  divisions: Record<string, number>;
+  errors: number;
+}
+
+export interface FcScenario {
+  id: number;
+  name: string;
+  created_by_name: string | null;
+  updated_at: string | null;
+  payload: FcScenarioPayload;
+  evaluation: FcEvaluateResult;
+}
+
+function fcPath(season: string, rest: string): string {
+  return `/france-clubs/${encodeURIComponent(season)}${rest}`;
+}
+
 export const api = {
   config: {
     get: () => request<ConfigResponse>("/config/"),
@@ -1240,6 +1445,14 @@ export const api = {
         if (!res.ok) throw new Error(`${res.status} ${res.statusText}: ${await res.text()}`);
         return res.json();
       },
+    },
+    frenchRanking: {
+      link: () => request<FrLinkReport>("/admin/french-ranking/link", { method: "POST" }),
+      candidates: () => request<FrLinkCandidate[]>("/admin/french-ranking/link-candidates"),
+      accept: (candidateId: number) =>
+        request<unknown>(`/admin/french-ranking/link-candidates/${candidateId}/accept`, { method: "POST" }),
+      ignore: (candidateId: number) =>
+        request<unknown>(`/admin/french-ranking/link-candidates/${candidateId}/ignore`, { method: "POST" }),
     },
     recalculateClubs: () =>
       request<{ status: string; skaters_updated: number }>("/admin/recalculate-clubs", { method: "POST" }),
@@ -1546,5 +1759,56 @@ export const api = {
   programBuilder: {
     sov: () => request<SovData>("/program-builder/sov"),
     rules: () => request<ProgramRulesData>("/program-builder/rules"),
+  },
+  franceClubs: {
+    references: (season: string) => request<FcReferences>(fcPath(season, "/references")),
+    /** Envoie seulement les cases modifiées (le serveur fusionne) ; renvoie toutes les cases. */
+    setReferenceModes: (season: string, modes: FcReferenceModes) =>
+      request<FcReferences>(fcPath(season, "/references/modes"), {
+        method: "PUT",
+        body: JSON.stringify({ modes }),
+      }),
+    rules: (season: string) => request<FcRules>(fcPath(season, "/rules")),
+    setRules: (season: string, rules: Partial<FcRules>) =>
+      request<FcRules>(fcPath(season, "/rules"), { method: "PUT", body: JSON.stringify(rules) }),
+    skaters: (season: string) => request<FcSkater[]>(fcPath(season, "/skaters")),
+    updateSkater: (season: string, skaterId: number, data: FcSkaterUpdate) =>
+      request<unknown>(fcPath(season, `/skaters/${skaterId}`), {
+        method: "PUT",
+        body: JSON.stringify(data),
+      }),
+    optimize: (season: string, body: FcSettingsOverride = {}) =>
+      request<FcOptimizeResult>(fcPath(season, "/optimize"), {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    substitutes: (season: string, body: FcSettingsOverride & { composition: FcEntry[] }) =>
+      request<FcSubstitutes>(fcPath(season, "/substitutes"), {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    evaluate: (season: string, body: FcSettingsOverride & { composition: FcEntry[] }) =>
+      request<FcEvaluateResult>(fcPath(season, "/evaluate"), {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    scenarios: {
+      list: (season: string) => request<FcScenarioSummary[]>(fcPath(season, "/scenarios")),
+      create: (season: string, data: { name: string; payload: FcScenarioPayload }) =>
+        request<FcScenario>(fcPath(season, "/scenarios"), {
+          method: "POST",
+          body: JSON.stringify(data),
+        }),
+      get: (season: string, id: number) => request<FcScenario>(fcPath(season, `/scenarios/${id}`)),
+      update: (season: string, id: number, data: { name?: string; payload?: FcScenarioPayload }) =>
+        request<FcScenario>(fcPath(season, `/scenarios/${id}`), {
+          method: "PUT",
+          body: JSON.stringify(data),
+        }),
+      remove: (season: string, id: number) =>
+        request<unknown>(fcPath(season, `/scenarios/${id}`), { method: "DELETE" }),
+      apply: (season: string, id: number) =>
+        request<unknown>(fcPath(season, `/scenarios/${id}/apply`), { method: "POST" }),
+    },
   },
 };

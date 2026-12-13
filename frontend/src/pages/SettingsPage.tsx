@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import yaml from "js-yaml";
 import { api, type UserRecord, type ImportResult, type Skater } from "../api/client";
 import { countryFlag } from "../utils/countryFlags";
+import { linkReportMessage } from "../utils/frenchRanking";
 import { useJobs, type Lot } from "../contexts/JobContext";
 import AdminJobsTab from "../components/AdminJobsTab";
 import MediansModal from "../components/MediansModal";
@@ -508,6 +509,26 @@ export default function SettingsPage() {
       qc.invalidateQueries({ queryKey: ["config"] });
       qc.invalidateQueries({ queryKey: ["account-requests-enabled"] });
     },
+  });
+
+  // --- Rapprochement patineurs ↔ French Ranking ---
+  const { data: linkCandidates = [] } = useQuery({
+    queryKey: ["fr-link-candidates"],
+    queryFn: api.admin.frenchRanking.candidates,
+    enabled: !!config,
+  });
+  const invalidateLinks = () => {
+    qc.invalidateQueries({ queryKey: ["fr-link-candidates"] });
+    qc.invalidateQueries({ queryKey: ["fc-skaters"] });
+  };
+  const linkSkaters = useMutation({
+    mutationFn: api.admin.frenchRanking.link,
+    onSettled: invalidateLinks,
+  });
+  const resolveCandidate = useMutation({
+    mutationFn: ({ id, action }: { id: number; action: "accept" | "ignore" }) =>
+      action === "accept" ? api.admin.frenchRanking.accept(id) : api.admin.frenchRanking.ignore(id),
+    onSettled: invalidateLinks,
   });
 
   const { data: accountRequests = [] } = useQuery({
@@ -1293,6 +1314,70 @@ export default function SettingsPage() {
           )}
           {frMutation.isError && (
             <p className="text-xs text-error">{String(frMutation.error)}</p>
+          )}
+        </div>
+
+        <div className="mt-6 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-headline font-bold text-on-surface text-sm">
+              Rapprochement des patineurs
+            </h3>
+            <button
+              onClick={() => linkSkaters.mutate()}
+              disabled={linkSkaters.isPending}
+              className="px-3 py-1.5 bg-primary text-on-primary rounded-xl text-xs font-bold hover:bg-primary/90 transition-colors disabled:opacity-50"
+            >
+              {linkSkaters.isPending ? "Rapprochement..." : "Rapprocher les patineurs"}
+            </button>
+          </div>
+          <p className="text-on-surface-variant text-xs">
+            Relie les patineurs du club à leur licence du classement national. Les cas évidents sont liés
+            automatiquement ; les cas ambigus attendent votre validation ci-dessous.
+          </p>
+          {linkSkaters.isSuccess && (
+            <p className="text-xs text-primary font-semibold">{linkReportMessage(linkSkaters.data)}</p>
+          )}
+          {linkSkaters.isError && <p className="text-xs text-error">{String(linkSkaters.error)}</p>}
+          {resolveCandidate.isError && (
+            <p className="text-xs text-error">{String(resolveCandidate.error)}</p>
+          )}
+          {linkCandidates.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold text-on-surface">
+                {linkCandidates.length === 1
+                  ? "1 rapprochement à valider"
+                  : `${linkCandidates.length} rapprochements à valider`}
+              </p>
+              {linkCandidates.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex flex-wrap items-center gap-2 bg-surface-container-low rounded-xl px-3 py-2 text-xs"
+                >
+                  <span className="text-on-surface font-semibold">« {c.skater_name} »</span>
+                  <span className="text-on-surface-variant">↔</span>
+                  <span className="text-on-surface">
+                    « {c.ranking_name ?? "?"}
+                    {c.ranking_club ? ` (${c.ranking_club})` : ""} »
+                  </span>
+                  <span className="text-on-surface-variant font-mono">licence {c.licence_number}</span>
+                  <span className="flex-1" />
+                  <button
+                    onClick={() => resolveCandidate.mutate({ id: c.id, action: "accept" })}
+                    disabled={resolveCandidate.isPending}
+                    className="px-3 py-1 bg-primary text-on-primary rounded-lg font-bold hover:bg-primary/90 transition-colors disabled:opacity-50"
+                  >
+                    Lier
+                  </button>
+                  <button
+                    onClick={() => resolveCandidate.mutate({ id: c.id, action: "ignore" })}
+                    disabled={resolveCandidate.isPending}
+                    className="px-3 py-1 bg-surface-container-high text-on-surface rounded-lg font-semibold hover:bg-surface-container-highest transition-colors disabled:opacity-50"
+                  >
+                    Ignorer
+                  </button>
+                </div>
+              ))}
+            </div>
           )}
         </div>
 
