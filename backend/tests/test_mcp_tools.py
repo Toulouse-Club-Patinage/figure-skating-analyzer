@@ -12,7 +12,7 @@ EXPECTED_TOOLS = {
     "list_competitions", "get_competition", "get_score_elements", "get_team_scores",
     "club_progression_ranking", "club_benchmarks", "club_element_mastery", "competition_club_analysis",
     "get_import_job", "import_competitions", "list_competition_categories", "list_category_scores",
-    "france_clubs_reference_scores",
+    "france_clubs_reference_scores", "france_clubs_ideal_team",
 }
 WRITE_TOOLS = {"import_competitions"}
 
@@ -203,3 +203,24 @@ async def test_list_competitions_type_filter_case_insensitive(mcp_http, oauth_pr
     token = await _token(oauth_provider, admin_user[0])
     page = tool_json(await call(mcp_http, token, "list_competitions", competition_type="TDF"))
     assert page["total"] == 1 and page["items"][0]["name"] == "TDF"
+
+
+async def test_france_clubs_ideal_team_tool(mcp_http, oauth_provider, admin_user, scored):
+    token = await _token(oauth_provider, admin_user[0])
+    result = tool_json(await call(mcp_http, token, "france_clubs_ideal_team", season="2026-2027"))
+    assert {"composition", "total", "shortfalls", "substitutes", "evaluation"} <= set(result)
+
+
+async def test_france_clubs_ideal_team_tool_skater(mcp_http, oauth_provider, skater_user_with_skater,
+                                                   scored):
+    token = await _token(oauth_provider, skater_user_with_skater[0])
+    result = await call(mcp_http, token, "france_clubs_ideal_team", season="2026-2027")
+    assert result["isError"] is True
+    assert "Accès refusé" in result["content"][0]["text"]
+
+
+async def test_france_clubs_ideal_team_invalid_season(mcp_http, oauth_provider, reader_user, scored):
+    token = await _token(oauth_provider, reader_user[0])
+    result = await call(mcp_http, token, "france_clubs_ideal_team", season="2026")
+    assert result["isError"] is True
+    assert "Saison invalide" in result["content"][0]["text"]

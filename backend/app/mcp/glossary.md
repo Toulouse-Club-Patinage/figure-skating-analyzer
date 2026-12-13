@@ -43,6 +43,9 @@
   fois pour les Juniors et pour les Seniors.
 - Le Book parle de score **moyen** ; le calcul fournit moyenne et médiane (la médiane
   est moins sensible aux valeurs extrêmes). Les blocs A/B des TDF ne sont pas distingués.
+- **Équipe idéale** (outil `france_clubs_ideal_team`) : meilleure composition possible du
+  club (titulaires et remplaçants) sous les contraintes du Book, calculée avec les réglages
+  partagés de l'onglet Club › France Clubs (références, scores estimés ou ajustés).
 
 ## Conseils d'analyse
 - Comparez des scores **à catégorie égale** : les barèmes et programmes imposés
