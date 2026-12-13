@@ -71,6 +71,11 @@ def _latest(scores: list[_Fs]) -> _Fs | None:
     return max(scores, key=lambda s: (s.on or date.min, s.score_id))
 
 
+@dataclass(frozen=True)
+class _ClubRaw:
+    club_name_raw: str
+
+
 def _licence(value: str | None) -> str:
     return (value or "").strip()
 
@@ -102,17 +107,14 @@ async def _build(session: AsyncSession, season: str, rules: Rules) -> list[Roste
         return []
     prev = previous_season(season)
 
-    entries = (await session.execute(select(FrenchRankingEntry))).scalars().all()
-    by_licence: dict[str, FrenchRankingEntry] = {}
+    # Appartenance au club : seules la licence et la graphie du club sont lues (cache national).
     club_licences: set[str] = set()
-    for e in entries:
-        lic = _licence(e.licence_number)
-        if not lic:
-            continue
-        by_licence.setdefault(lic, e)
-        if is_club_member(e, settings):
+    light = await session.execute(
+        select(FrenchRankingEntry.licence_number, FrenchRankingEntry.club_name_raw))
+    for licence, club_raw in light.all():
+        lic = _licence(licence)
+        if lic and is_club_member(_ClubRaw(club_raw or ""), settings):
             club_licences.add(lic)
-            by_licence[lic] = e  # l'entrée du club prime en cas de doublon
 
     ids = await _club_score_skater_ids(session, settings.club_short, (season, prev))
     conditions = [Skater.id.in_(ids)] if ids else []
@@ -122,6 +124,17 @@ async def _build(session: AsyncSession, season: str, rules: Rules) -> list[Roste
         return []
     skaters = (await session.execute(select(Skater).where(or_(*conditions)))).scalars().all()
     skater_ids = [s.id for s in skaters]
+
+    wanted = {_licence(s.licence_number) for s in skaters} - {""}
+    by_licence: dict[str, FrenchRankingEntry] = {}
+    if wanted:
+        for e in (await session.execute(
+            select(FrenchRankingEntry).where(FrenchRankingEntry.licence_number.in_(wanted))
+        )).scalars():
+            lic = _licence(e.licence_number)
+            # l'entrée du club prime en cas de doublon de licence
+            if lic not in by_licence or lic in club_licences and is_club_member(e, settings):
+                by_licence[lic] = e
 
     current_scores: dict[int, list[_Fs]] = {i: [] for i in skater_ids}
     previous_scores: dict[int, list[_Fs]] = {i: [] for i in skater_ids}
