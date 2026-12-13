@@ -136,7 +136,9 @@ export default function FranceClubsPage() {
         </label>
       </div>
 
-      {!workspace ? (
+      {!config ? (
+        <p className="text-sm text-on-surface-variant">Chargement…</p>
+      ) : !workspace ? (
         <p className="text-sm text-on-surface-variant">
           Aucune saison en cours n'est configurée (Réglages › Club).
         </p>

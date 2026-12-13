@@ -61,6 +61,8 @@ export default function ScoreSlider({ autoScore, autoLabel, override, max, disab
           }}
           onPointerUp={commit}
           onKeyUp={commit}
+          // Relâché hors du curseur : pas de pointerup sur l'input, on enregistre à la perte du focus.
+          onBlur={commit}
           className="w-full accent-primary disabled:opacity-60"
         />
       </div>
