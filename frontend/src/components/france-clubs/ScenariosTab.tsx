@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type FcScenario, type FcScenarioSummary } from "../../api/client";
 import { FC_DIVISIONS, formatScore } from "./referenceModes";
-import { diffScenarios, scenarioToSettings } from "./scenarioDiff";
+import { diffScenarios } from "./scenarioDiff";
 import { UNSAVED_MESSAGE, type FcWorkspace } from "./workspace";
 
 const chip =
@@ -69,6 +69,9 @@ export default function ScenariosTab({ workspace }: { workspace: FcWorkspace }) 
   const [checked, setChecked] = useState<number[]>([]);
   const [renaming, setRenaming] = useState<{ id: number; name: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // Une réponse arrivée après un changement de saison est ignorée.
+  const seasonRef = useRef(season);
+  seasonRef.current = season;
 
   const visibleChecked = checked.filter((id) => scenarios.some((s) => s.id === id));
   const details = useQueries({
@@ -87,19 +90,14 @@ export default function ScenariosTab({ workspace }: { workspace: FcWorkspace }) 
   };
 
   const open = useMutation({
-    mutationFn: async (id: number) => {
-      const [scenario, refs, skaters] = await Promise.all([
-        api.franceClubs.scenarios.get(season, id),
-        qc.fetchQuery({ queryKey: ["fc-references", season], queryFn: () => api.franceClubs.references(season) }),
-        qc.fetchQuery({ queryKey: ["fc-skaters", season], queryFn: () => api.franceClubs.skaters(season) }),
-      ]);
-      return { scenario, refs, skaters };
-    },
-    onSuccess: ({ scenario, refs, skaters }) => {
+    mutationFn: (v: { season: string; id: number }) => api.franceClubs.scenarios.get(v.season, v.id),
+    onSuccess: (scenario, v) => {
+      if (v.season !== seasonRef.current) return;
       const composition = scenario.payload.composition ?? [];
       workspace.setComposition(composition);
       workspace.setSaved(composition);
-      workspace.setSettings(scenarioToSettings(scenario.payload, refs.cells, skaters));
+      // Les réglages à envoyer sont recalculés par l'onglet Équipe (réglages partagés courants).
+      workspace.setScenario(scenario.payload);
       workspace.setProposals(null);
       workspace.setDirty(false);
       workspace.openTab("team");
@@ -131,12 +129,20 @@ export default function ScenariosTab({ workspace }: { workspace: FcWorkspace }) 
     },
   });
 
+  /** Efface les messages et erreurs de l'action précédente. */
+  const resetMessages = () => {
+    setMessage(null);
+    for (const m of [open, rename, remove, apply]) m.reset();
+  };
   const onOpen = (s: FcScenarioSummary) => {
     if (dirty && !window.confirm(UNSAVED_MESSAGE)) return;
-    open.mutate(s.id);
+    resetMessages();
+    open.mutate({ season, id: s.id });
   };
   const onRemove = (s: FcScenarioSummary) => {
-    if (window.confirm(`Supprimer le scénario « ${s.name} » ?`)) remove.mutate(s.id);
+    if (!window.confirm(`Supprimer le scénario « ${s.name} » ?`)) return;
+    resetMessages();
+    remove.mutate(s.id);
   };
   const onApply = (s: FcScenarioSummary) => {
     if (
@@ -145,7 +151,7 @@ export default function ScenariosTab({ workspace }: { workspace: FcWorkspace }) 
           "Les réglages actuels seront remplacés pour tous les utilisateurs.",
       )
     ) {
-      setMessage(null);
+      resetMessages();
       apply.mutate(s.id);
     }
   };
@@ -206,7 +212,10 @@ export default function ScenariosTab({ workspace }: { workspace: FcWorkspace }) 
                         className="flex gap-1.5"
                         onSubmit={(e) => {
                           e.preventDefault();
-                          if (renaming.name.trim()) rename.mutate({ id: s.id, name: renaming.name.trim() });
+                          if (renaming.name.trim()) {
+                            resetMessages();
+                            rename.mutate({ id: s.id, name: renaming.name.trim() });
+                          }
                         }}
                       >
                         <input

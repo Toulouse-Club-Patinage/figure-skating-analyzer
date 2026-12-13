@@ -84,6 +84,14 @@ describe("scenarioToSettings", () => {
     });
   });
 
+  it("recalculé avec les réglages partagés du moment (ajustement posé après l'ouverture)", () => {
+    const p = payload({ score_overrides: { "3": 25 } });
+    const before = scenarioToSettings(p, [], [skater(1, null)]);
+    const after = scenarioToSettings(p, [], [skater(1, 40)]);
+    expect(before.score_overrides).toEqual({ "3": 25 });
+    expect(after.score_overrides).toEqual({ "1": null, "3": 25 });
+  });
+
   it("clé absente du payload → réglages partagés conservés", () => {
     const p = { composition: [] } as unknown as FcScenarioPayload;
     expect(scenarioToSettings(p, [cell("Novices dames", "D2", "auto")], [skater(1, 45)])).toEqual({});

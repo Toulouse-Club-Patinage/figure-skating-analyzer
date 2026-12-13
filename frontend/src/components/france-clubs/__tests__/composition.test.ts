@@ -4,6 +4,7 @@ import {
   addEntry,
   allowedAges,
   applySubstitutes,
+  canMoveTo,
   effectivePayload,
   entryResult,
   isDirty,
@@ -34,6 +35,13 @@ describe("moveToDivision", () => {
     const c = [...base(), { ...chloe, division: "D1" }];
     const out = moveToDivision(c, 3, "D1", "D3");
     expect(out.filter((e) => e.skater_id === 3).map((e) => e.division).sort()).toEqual(["D2", "D3"]);
+  });
+
+  it("refusé si le patineur figure déjà dans la division cible", () => {
+    const c = [...base(), { ...chloe, division: "D1" }];
+    expect(canMoveTo(c, 3, "D1")).toBe(false);
+    expect(canMoveTo(c, 3, "D3")).toBe(true);
+    expect(moveToDivision(c, 3, "D2", "D1")).toEqual(c);
   });
 
   it("même division → copie identique", () => {
@@ -154,6 +162,17 @@ describe("entryResult / violationsFor", () => {
     });
     const all = [v("D2", 3), v("D1", 3), v(null, 3), v("D2", null), v("D2", 2)];
     expect(violationsFor(all, chloe)).toEqual([v("D2", 3), v(null, 3)]);
+  });
+
+  it("violation de catégorie (sans patineur) : titulaires de la catégorie dans la division", () => {
+    const cat: FcViolation = {
+      rule: "max_par_categorie", severity: "error", message: "3 titulaires", division: "D2",
+      category: "Minime H", skater_id: null, book_ref: null,
+    };
+    expect(violationsFor([cat], bruno)).toEqual([cat]);
+    expect(violationsFor([cat], { ...bruno, role: "substitute" })).toEqual([]);
+    expect(violationsFor([cat], { ...bruno, division: "D1" })).toEqual([]);
+    expect(violationsFor([cat], { ...bruno, age_category: "Novice" })).toEqual([]);
   });
 });
 

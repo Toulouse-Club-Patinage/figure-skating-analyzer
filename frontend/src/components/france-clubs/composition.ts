@@ -22,7 +22,14 @@ import { FC_AGES } from "./sliderBounds";
 const same = (e: FcEntry, skaterId: number, division: string) =>
   e.skater_id === skaterId && e.division === division;
 
+/** Faux si le patineur figure déjà dans la division cible (un seul rôle par division). */
+export function canMoveTo(c: FcEntry[], skaterId: number, to: string): boolean {
+  return !c.some((e) => same(e, skaterId, to));
+}
+
+/** Déplacement refusé (copie identique) si le patineur figure déjà dans la division cible. */
 export function moveToDivision(c: FcEntry[], skaterId: number, from: string, to: string): FcEntry[] {
+  if (from !== to && !canMoveTo(c, skaterId, to)) return c.map((e) => ({ ...e }));
   return c.map((e) => (same(e, skaterId, from) ? { ...e, division: to } : { ...e }));
 }
 
@@ -89,10 +96,17 @@ export function entryResult(
   return ev?.entries.find((r) => entryKey(r.entry) === key);
 }
 
-/** Violations qui citent cette carte (même patineur, même division ou toutes divisions). */
+/**
+ * Violations qui citent cette carte : même patineur (même division ou toutes divisions),
+ * ou violation de catégorie sans patineur (ex. plus de 2 titulaires) visant la catégorie
+ * de ce titulaire dans sa division.
+ */
 export function violationsFor(violations: FcViolation[], e: FcEntry): FcViolation[] {
-  return violations.filter(
-    (v) => v.skater_id === e.skater_id && (v.division == null || v.division === e.division),
+  const category = `${e.age_category} ${e.gender}`;
+  return violations.filter((v) =>
+    v.skater_id != null
+      ? v.skater_id === e.skater_id && (v.division == null || v.division === e.division)
+      : e.role === "titular" && v.division === e.division && v.category === category,
   );
 }
 
