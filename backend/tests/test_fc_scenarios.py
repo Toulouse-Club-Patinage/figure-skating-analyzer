@@ -201,3 +201,49 @@ async def test_fusion_conflit_surcharge_cible_gagne(client, db_session, admin_to
     db_session.expire_all()
     sc = (await db_session.execute(select(FranceClubsScenario))).scalar_one()
     assert sc.payload["score_overrides"] == {str(ids["Ana"]): 41.0}
+
+
+async def test_payload_partiel_complete_par_les_reglages_partages(client, db_session, coach_token):
+    """evaluate {composition} et POST scenarios {payload: {composition}} donnent le même total."""
+    ids = await _seed(db_session)
+    await settings_store.upsert_skater_setting(db_session, SEASON, ids["Ana"],
+                                               {"score_override": 52.0})
+    await settings_store.set_reference_modes(db_session, SEASON,
+                                             {"Novices dames": {"D3": "auto"}})
+    await settings_store.set_rules(db_session, SEASON, {"max_upgrade": 2})
+    await db_session.commit()
+    composition = _payload(ids)["composition"]
+    ev = (await client.post(BASE + "/evaluate", json={"composition": composition},
+                            headers=auth(coach_token))).json()
+    r = await client.post(BASE + "/scenarios",
+                          json={"name": "Partiel", "payload": {"composition": composition}},
+                          headers=auth(coach_token))
+    assert r.status_code == 201
+    created = r.json()
+    assert created["evaluation"]["total"] == ev["total"]
+    assert created["payload"]["score_overrides"] == {str(ids["Ana"]): 52.0}
+    assert created["payload"]["reference_modes"] == {"Novices dames": {"D3": "auto"}}
+    assert created["payload"]["rules"]["max_upgrade"] == 2
+    [item] = (await client.get(BASE + "/scenarios", headers=auth(coach_token))).json()
+    assert item["total"] == ev["total"]
+
+    # mise à jour partielle du payload : mêmes compléments ; clé fournie vide = respectée
+    r = await client.put(f"{BASE}/scenarios/{created['id']}",
+                         json={"payload": {"composition": composition, "score_overrides": {}}},
+                         headers=auth(coach_token))
+    assert r.json()["payload"]["score_overrides"] == {}
+    assert r.json()["payload"]["reference_modes"] == {"Novices dames": {"D3": "auto"}}
+
+
+async def test_liste_plusieurs_scenarios_reglages_differents(client, db_session, coach_token):
+    ids = await _seed(db_session)
+    await _create(client, coach_token, ids, name="CSNPA")
+    await _create(client, coach_token, ids, name="Auto",
+                  reference_modes={"Novices dames": {"D3": "auto"}})
+    items = {i["name"]: i for i in
+             (await client.get(BASE + "/scenarios", headers=auth(coach_token))).json()}
+    for name, item in items.items():
+        detail = (await client.get(f"{BASE}/scenarios/{item['id']}",
+                                   headers=auth(coach_token))).json()
+        assert item["total"] == detail["evaluation"]["total"], name
+    assert items["CSNPA"]["total"] != items["Auto"]["total"]

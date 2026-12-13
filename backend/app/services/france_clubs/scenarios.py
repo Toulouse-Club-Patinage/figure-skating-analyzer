@@ -1,7 +1,12 @@
 """Scénarios France Clubs : instantané {composition, reference_modes, score_overrides, rules}.
 
-Un scénario s'évalue avec SES réglages (bascules absentes = CSNPA, scores absents =
-calcul automatique, règles absentes = défauts), indépendamment des réglages partagés.
+À l'enregistrement, les clés absentes du payload sont complétées par les réglages
+partagés du moment : le scénario reproduit ce que l'entraîneur voyait. Ensuite il
+s'évalue avec SES réglages (bascules absentes = CSNPA, scores absents = calcul
+automatique, règles absentes = défauts), indépendamment des réglages partagés.
+
+Limite : les autres surcharges des patineurs (catégorie d'âge, sexe, niveau, inclusion,
+exception D1) ne sont pas dans l'instantané ; ce sont celles du moment de la relecture.
 """
 
 from __future__ import annotations
@@ -16,6 +21,7 @@ from app.models.france_clubs import FranceClubsScenario
 from app.models.skater import Skater
 from app.services.france_clubs import payload as payload_mod
 from app.services.france_clubs import settings_store
+from app.services.france_clubs.references import ReferenceCell, to_references
 from app.services.france_clubs.roster import RosterRow, load_context
 from app.services.france_clubs.types import References, Rules
 
@@ -31,10 +37,33 @@ def normalize_name(raw: Any) -> str:
     return name
 
 
-def normalize_payload(raw: Any) -> dict:
-    """Valide et normalise un instantané ; ValueError en français."""
+SNAPSHOT_KEYS = ("reference_modes", "score_overrides", "rules")
+
+
+async def shared_snapshot(session: AsyncSession, season: str) -> dict:
+    """Réglages partagés du moment, au format du payload (bascules, scores ajustés, règles)."""
+    row = await settings_store.get_season(session, season)
+    settings = await settings_store.skater_settings(session, season)
+    rules = settings_store.rules_from(row)
+    return {
+        "reference_modes": dict(row.reference_modes or {}),
+        "score_overrides": {str(sid): st.score_override for sid, st in settings.items()
+                            if st.score_override is not None},
+        "rules": {**asdict(rules), "engaged_divisions": list(rules.engaged_divisions)},
+    }
+
+
+def normalize_payload(raw: Any, shared: dict | None = None) -> dict:
+    """Valide et normalise un instantané ; ValueError en français.
+
+    Les clés de ``SNAPSHOT_KEYS`` absentes de ``raw`` sont reprises de ``shared``
+    (réglages partagés du moment, cf. ``shared_snapshot``) ; une clé fournie, même vide,
+    est respectée.
+    """
     if not isinstance(raw, dict):
         raise ValueError("Le contenu du scénario (payload) doit être un objet.")
+    if shared:
+        raw = {**{k: shared[k] for k in SNAPSHOT_KEYS if k in shared and k not in raw}, **raw}
     composition = payload_mod.parse_composition(raw.get("composition", []))
     modes = raw.get("reference_modes") or {}
     settings_store.validate_reference_modes(modes)
@@ -59,6 +88,28 @@ def snapshot_scores(data: dict) -> dict[int, float]:
     return out
 
 
+def with_snapshot_scores(rows: list[RosterRow], data: dict) -> list[RosterRow]:
+    """Copie de l'effectif avec les scores de l'instantané (absents = calcul automatique)."""
+    scores = snapshot_scores(data)
+    out = []
+    for r in rows:
+        value = scores.get(r.candidate.skater_id)
+        out.append(replace(r, candidate=replace(
+            r.candidate, score=value if value is not None else r.auto_score)))
+    return out
+
+
+def references_for_modes(cells: list[ReferenceCell], modes: dict) -> References:
+    """Références effectives de cases déjà calculées, pour d'autres bascules (même règle :
+    « auto » seulement si le calcul a au moins un score)."""
+    rebuilt = []
+    for cell in cells:
+        auto = (modes.get(cell.key) or {}).get(cell.division) == "auto" and cell.auto_count > 0
+        rebuilt.append(replace(cell, mode="auto" if auto else "csnpa",
+                               effective=cell.auto_mean if auto else cell.csnpa))
+    return to_references(rebuilt)
+
+
 async def snapshot_context(
     session: AsyncSession, season: str, data: dict
 ) -> tuple[list[RosterRow], References, Rules]:
@@ -66,11 +117,7 @@ async def snapshot_context(
     rules = settings_store.rules_from_data(data.get("rules") or {})
     modes = data.get("reference_modes") or {}
     rows, refs, rules = await load_context(session, season, reference_modes=modes, rules=rules)
-    scores = snapshot_scores(data)
-    for r in rows:
-        value = scores.get(r.candidate.skater_id)
-        r.candidate = replace(r.candidate, score=value if value is not None else r.auto_score)
-    return rows, refs, rules
+    return with_snapshot_scores(rows, data), refs, rules
 
 
 async def apply_to_settings(session: AsyncSession, season: str, data: dict) -> None:

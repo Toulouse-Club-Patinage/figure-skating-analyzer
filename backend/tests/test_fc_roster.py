@@ -262,3 +262,59 @@ async def test_rules_invalides_400(client, db_session, coach_token):
     r = await client.get(BASE + "/rules", headers=auth(coach_token))
     assert r.json() == {"allow_r3_in_d1": False, "max_upgrade": 1,
                         "engaged_divisions": ["D1", "D2", "D3"], "reliability_threshold": 8}
+
+
+# ── Relecture : niveau hors France Clubs, appartenance au club, casse ──────────
+
+
+async def test_finale_france_clubs_ignoree_pour_le_niveau(db_session):
+    """Régionale qualifiée en finale FC (D1 → « National ») : profil inchangé, 50/50 gardé."""
+    await seed_club(db_session)
+    s = await skater(db_session, "Uma", licence="L-5")
+    await fr_entry(db_session, "L-5", date(2011, 1, 1))
+    await fs(db_session, s, await comp(db_session, PREV, day=date(2025, 11, 15)), 20.0, level="R1")
+    await fs(db_session, s, await comp(db_session, PREV, ctype="france_clubs",
+                                       day=date(2026, 3, 20)), 22.0, level="National")
+    await fs(db_session, s, await comp(db_session), 30.0, level="R1")
+    await db_session.commit()
+    row = (await build_roster(db_session, SEASON))[0]
+    assert row.candidate.level == "R"
+    assert row.auto_label == "Moyenne 2026-27 et fin de saison 2025-26"
+    # le libre FC compte dans la moyenne N-1 (pondérée) : (3×20 + 7×22) / 10
+    assert row.auto_score == round((30.0 + (3 * 20.0 + 7 * 22.0) / 10) / 2, 2)
+
+
+async def test_selection_france_clubs_ignoree_non_rapproche(db_session):
+    """Régionale non rapprochée, sélection FC en D2 (« Fédéral ») : reste R, D3 autorisée."""
+    await seed_club(db_session)
+    s = await skater(db_session, "Vera")
+    await fs(db_session, s, await comp(db_session, day=date(2026, 10, 10)), 30.0, level="R1")
+    await fs(db_session, s, await comp(db_session, ctype="france_clubs", day=date(2026, 12, 5)),
+             34.0, level="Fédéral")
+    await db_session.commit()
+    row = (await build_roster(db_session, SEASON))[0]
+    assert row.candidate.level == "R" and "D3" in row.allowed_divisions
+    assert row.auto_score == 32.0
+
+
+async def test_patineur_parti_ni_rapproche_ni_inclus(db_session):
+    await seed_club(db_session)
+    s = await skater(db_session, "Wanda", club=None, licence="L-9")
+    await fr_entry(db_session, "L-9", FAKE_BIRTH, club_raw="Autre Club")
+    await fs(db_session, s, await comp(db_session, PREV), 25.0)            # N-1 sous le sigle
+    await fs(db_session, s, await comp(db_session), 28.0, club="AUTRE")    # N ailleurs
+    await db_session.commit()
+    row = (await build_roster(db_session, SEASON))[0]
+    assert row.linked is False and row.included is False
+
+
+async def test_club_compare_sans_casse(db_session):
+    await seed_club(db_session)
+    a = await skater(db_session, "Xena", club=None)
+    await fs(db_session, a, await comp(db_session), 30.0, club="clf")
+    b = await skater(db_session, "Yael", club="club fictif de glace")
+    await fs(db_session, b, await comp(db_session), 31.0, club=None)
+    await db_session.commit()
+    rows = await build_roster(db_session, SEASON)
+    assert {r.candidate.name for r in rows} == {"Xena FICTIF", "Yael FICTIF"}
+    assert all(r.included for r in rows)
