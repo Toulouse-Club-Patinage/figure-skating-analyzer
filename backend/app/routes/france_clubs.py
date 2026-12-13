@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import asdict, replace
 from typing import Any
 
-from litestar import Request, Router, get, post, put
+from litestar import Request, Router, delete, get, post, put
 from litestar.di import Provide
 from litestar.exceptions import ClientException, NotFoundException
 from sqlalchemy import select
@@ -17,14 +17,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.guards import reject_skater_role, require_coach_or_admin
 from app.database import get_session
+from app.models.france_clubs import FranceClubsScenario
 from app.models.skater import Skater
-from app.services.france_clubs import settings_store
+from app.models.user import User
+from app.services.france_clubs import payload, scenarios, settings_store
 from app.services.france_clubs.references import reference_cells
 from app.services.france_clubs.roster import RosterRow, build_roster, load_context
 from app.services.france_clubs.optimizer import optimize
 from app.services.france_clubs.rules import allowed_ages, season_start_year
 from app.services.france_clubs.substitutes import Proposals, as_entries, propose_substitutes
-from app.services.france_clubs.types import AGES, DIVISIONS, Entry, References, Rules
+from app.services.france_clubs.types import Entry, References, Rules
 from app.services.france_clubs.validator import evaluate
 
 SEASON_ERROR = "Saison invalide : format attendu AAAA-AAAA."
@@ -170,58 +172,18 @@ async def put_skater(
 
 # ── Optimisation et évaluation (sans état) ────────────────────────────────────
 
-_ENTRY_FIELDS = ("skater_id", "division", "age_category", "gender", "role")
-_ROLES = ("titular", "substitute")
-
-
 def parse_composition(raw: Any) -> list[Entry]:
-    """Composition reçue → entrées du noyau ; 400 en français si elle est mal formée."""
-    if not isinstance(raw, list):
-        raise _bad("La composition doit être une liste d'entrées.")
-    out: list[Entry] = []
-    for i, item in enumerate(raw, start=1):
-        if not isinstance(item, dict):
-            raise _bad(f"Entrée n° {i} de la composition : objet attendu.")
-        missing = [f for f in _ENTRY_FIELDS if f not in item]
-        if missing:
-            raise _bad(f"Entrée n° {i} de la composition : champ(s) manquant(s) "
-                       f"{', '.join(missing)}.")
-        sid = item["skater_id"]
-        if not isinstance(sid, int) or isinstance(sid, bool):
-            raise _bad(f"Entrée n° {i} de la composition : identifiant de patineur invalide.")
-        if item["division"] not in DIVISIONS:
-            raise _bad(f"Entrée n° {i} de la composition : division inconnue "
-                       f"{item['division']!r} (D1, D2 ou D3).")
-        if item["age_category"] not in AGES:
-            raise _bad(f"Entrée n° {i} de la composition : catégorie d'âge inconnue "
-                       f"{item['age_category']!r}.")
-        if item["gender"] not in ("F", "H"):
-            raise _bad(f"Entrée n° {i} de la composition : sexe inconnu "
-                       f"{item['gender']!r} (F ou H).")
-        if item["role"] not in _ROLES:
-            raise _bad(f"Entrée n° {i} de la composition : rôle inconnu "
-                       f"{item['role']!r} (titular ou substitute).")
-        out.append(Entry(sid, item["division"], item["age_category"], item["gender"],
-                         item["role"]))
-    return out
+    try:
+        return payload.parse_composition(raw)
+    except ValueError as exc:
+        raise _bad(str(exc)) from None
 
 
 def parse_score_overrides(raw: Any) -> dict[int, float | None]:
-    if raw is None:
-        return {}
-    if not isinstance(raw, dict):
-        raise _bad("Les scores ajustés doivent être un objet {identifiant: score}.")
-    out: dict[int, float | None] = {}
-    for key, value in raw.items():
-        try:
-            sid = int(key)
-        except (TypeError, ValueError):
-            raise _bad(f"Scores ajustés : identifiant de patineur invalide {key!r}.") from None
-        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))
-                                  or value < 0):
-            raise _bad("Le score ajusté doit être un nombre positif ou null.")
-        out[sid] = float(value) if value is not None else None
-    return out
+    try:
+        return payload.parse_score_overrides(raw)
+    except ValueError as exc:
+        raise _bad(str(exc)) from None
 
 
 async def settings_with_overrides(
@@ -343,9 +305,139 @@ async def post_evaluate(request: Request, session: AsyncSession, season: str,
     return await evaluation_payload(session, rows, refs, rules, composition)
 
 
+# ── Scénarios ─────────────────────────────────────────────────────────────────
+
+
+async def _scenario(session: AsyncSession, season: str, scenario_id: int) -> FranceClubsScenario:
+    sc = await session.get(FranceClubsScenario, scenario_id)
+    if sc is None or sc.season != season:
+        raise NotFoundException(detail="Scénario introuvable pour cette saison.")
+    return sc
+
+
+async def _author_names(session: AsyncSession, user_ids: set[str]) -> dict[str, str]:
+    if not user_ids:
+        return {}
+    users = (await session.execute(select(User).where(User.id.in_(user_ids)))).scalars()
+    return {u.id: u.display_name for u in users}
+
+
+async def _scenario_detail(session: AsyncSession, sc: FranceClubsScenario) -> dict:
+    data = sc.payload or {}
+    rows, refs, rules = await scenarios.snapshot_context(session, sc.season, data)
+    composition = payload.parse_composition(data.get("composition") or [])
+    names = await _author_names(session, {sc.created_by} if sc.created_by else set())
+    return {
+        "id": sc.id,
+        "name": sc.name,
+        "created_by_name": names.get(sc.created_by) if sc.created_by else None,
+        "updated_at": sc.updated_at.isoformat() if sc.updated_at else None,
+        "payload": data,
+        "evaluation": await evaluation_payload(session, rows, refs, rules, composition),
+    }
+
+
+def _validated(fn, raw: Any):
+    try:
+        return fn(raw)
+    except ValueError as exc:
+        raise _bad(str(exc)) from None
+
+
+@get("/{season:str}/scenarios")
+async def list_scenarios(request: Request, session: AsyncSession, season: str) -> list[dict]:
+    reject_skater_role(request)
+    _check_season(season)
+    items = (await session.execute(
+        select(FranceClubsScenario).where(FranceClubsScenario.season == season)
+        .order_by(FranceClubsScenario.updated_at.desc(), FranceClubsScenario.id.desc())
+    )).scalars().all()
+    names = await _author_names(session, {sc.created_by for sc in items if sc.created_by})
+    out = []
+    for sc in items:
+        data = sc.payload or {}
+        rows, refs, rules = await scenarios.snapshot_context(session, season, data)
+        by_id = {r.candidate.skater_id: r.candidate for r in rows}
+        ev = evaluate(by_id, payload.parse_composition(data.get("composition") or []),
+                      refs, rules)
+        out.append({
+            "id": sc.id,
+            "name": sc.name,
+            "created_by_name": names.get(sc.created_by) if sc.created_by else None,
+            "updated_at": sc.updated_at.isoformat() if sc.updated_at else None,
+            "total": ev.total,
+            "divisions": {d: ev.divisions.get(d, {}).get("points", 0.0)
+                          for d in ("D1", "D2", "D3")},
+            "errors": sum(1 for v in ev.violations if v.severity == "error"),
+        })
+    return out
+
+
+@post("/{season:str}/scenarios", status_code=201)
+async def create_scenario(request: Request, session: AsyncSession, season: str,
+                          data: Any = None) -> dict:
+    require_coach_or_admin(request)
+    _check_season(season)
+    body = _object(data)
+    name = _validated(scenarios.normalize_name, body.get("name"))
+    snapshot = _validated(scenarios.normalize_payload, body.get("payload"))
+    user_id = request.scope.get("state", {}).get("user_id")
+    sc = FranceClubsScenario(season=season, name=name, payload=snapshot, created_by=user_id)
+    session.add(sc)
+    await session.commit()
+    await session.refresh(sc)
+    return await _scenario_detail(session, sc)
+
+
+@get("/{season:str}/scenarios/{scenario_id:int}")
+async def get_scenario(request: Request, session: AsyncSession, season: str,
+                       scenario_id: int) -> dict:
+    reject_skater_role(request)
+    _check_season(season)
+    return await _scenario_detail(session, await _scenario(session, season, scenario_id))
+
+
+@put("/{season:str}/scenarios/{scenario_id:int}")
+async def update_scenario(request: Request, session: AsyncSession, season: str,
+                          scenario_id: int, data: Any = None) -> dict:
+    require_coach_or_admin(request)
+    _check_season(season)
+    body = _object(data)
+    sc = await _scenario(session, season, scenario_id)
+    if "name" in body:
+        sc.name = _validated(scenarios.normalize_name, body["name"])
+    if "payload" in body:
+        sc.payload = _validated(scenarios.normalize_payload, body["payload"])
+    await session.commit()
+    await session.refresh(sc)
+    return await _scenario_detail(session, sc)
+
+
+@delete("/{season:str}/scenarios/{scenario_id:int}")
+async def delete_scenario(request: Request, session: AsyncSession, season: str,
+                          scenario_id: int) -> None:
+    require_coach_or_admin(request)
+    _check_season(season)
+    await session.delete(await _scenario(session, season, scenario_id))
+    await session.commit()
+
+
+@post("/{season:str}/scenarios/{scenario_id:int}/apply", status_code=200)
+async def apply_scenario(request: Request, session: AsyncSession, season: str,
+                         scenario_id: int) -> dict:
+    require_coach_or_admin(request)
+    _check_season(season)
+    sc = await _scenario(session, season, scenario_id)
+    await scenarios.apply_to_settings(session, season, sc.payload or {})
+    await session.commit()
+    return {"applied": True, "scenario_id": sc.id}
+
+
 ROUTE_HANDLERS = [
     get_references, put_reference_modes, get_rules, put_rules, get_skaters, put_skater,
     post_optimize, get_ideal_team, post_substitutes, post_evaluate,
+    list_scenarios, create_scenario, get_scenario, update_scenario, delete_scenario,
+    apply_scenario,
 ]
 
 router = Router(
