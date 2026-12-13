@@ -260,7 +260,8 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
   const change = (next: FcEntry[] | ((c: FcEntry[]) => FcEntry[])) => {
     const value = typeof next === "function" ? next(composition) : next;
     setComposition(value);
-    setDirty(isDirty(value, saved));
+    // Lecture seule (reader) : rien à enregistrer, donc pas d'alerte.
+    setDirty(canWrite && isDirty(value, saved));
   };
 
   // ── Actions ──
@@ -365,8 +366,7 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
 
   return (
     <div className="space-y-4">
-      {canWrite && (
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
           <button type="button" className={btnPrimary} disabled={optimize.isPending} onClick={proposeIdeal}>
             ✦ {optimize.isPending ? "Calcul en cours…" : "Proposer l'équipe idéale"}
           </button>
@@ -378,7 +378,7 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
           >
             {substitutes.isPending ? "Calcul en cours…" : "Proposer les remplaçants"}
           </button>
-          {naming ? (
+          {!canWrite ? null : naming ? (
             <form
               className="flex items-center gap-2"
               onSubmit={(e) => {
@@ -412,8 +412,7 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
             </button>
           )}
           {dirty && <span className="text-xs text-on-surface-variant">Modifications non enregistrées</span>}
-        </div>
-      )}
+      </div>
       {[optimize, substitutes, save].map((m, i) =>
         m.isError ? (
           <p key={i} className="text-xs text-error">
