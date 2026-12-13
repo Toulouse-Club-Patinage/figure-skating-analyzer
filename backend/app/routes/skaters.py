@@ -22,6 +22,7 @@ from app.models.app_settings import AppSettings
 from app.models.french_ranking_link_candidate import FrenchRankingLinkCandidate
 from app.services.french_ranking.linking import french_ranking_profile
 from app.models.france_clubs import FranceClubsSkaterSetting
+from app.services.france_clubs import scenarios as fc_scenarios
 
 
 @get("/")
@@ -389,6 +390,9 @@ async def merge_skaters(request: Request, session: AsyncSession, data: dict) -> 
             else:
                 setting.skater_id = target.id
                 target_seasons.add(setting.season)
+
+        # 3c. Rewrite skater ids in France Clubs scenario snapshots
+        await fc_scenarios.rewrite_skater_ids(session, source.id, target.id)
 
         # 4. Flush before deleting source (no CASCADE on Score/CategoryResult FKs)
         await session.flush()

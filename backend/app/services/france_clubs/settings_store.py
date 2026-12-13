@@ -74,10 +74,10 @@ def _validated_rules(data: dict) -> dict:
     return out
 
 
-def rules_from(row: FranceClubsSeason) -> Rules:
-    """Règles de la saison ; une valeur stockée inconnue ou invalide revient au défaut."""
+def rules_from_data(stored: dict | None) -> Rules:
+    """Règles depuis un dictionnaire partiel ; une valeur inconnue ou invalide revient au défaut."""
     data: dict = {}
-    for name, value in (row.rules or {}).items():
+    for name, value in (stored or {}).items():
         try:
             data.update(_validated_rules({name: value}))
         except ValueError:
@@ -91,6 +91,16 @@ def rules_from(row: FranceClubsSeason) -> Rules:
     )
 
 
+def validate_rules(data: dict) -> dict:
+    """Valide (sans écrire) un dictionnaire partiel de règles ; ValueError en français."""
+    return _validated_rules(data)
+
+
+def rules_from(row: FranceClubsSeason) -> Rules:
+    """Règles de la saison ; une valeur stockée inconnue ou invalide revient au défaut."""
+    return rules_from_data(row.rules)
+
+
 async def set_rules(session: AsyncSession, season: str, data: dict) -> Rules:
     """Met à jour les règles fournies (les autres sont conservées)."""
     validated = _validated_rules(data)
@@ -100,10 +110,8 @@ async def set_rules(session: AsyncSession, season: str, data: dict) -> Rules:
     return rules_from(row)
 
 
-async def set_reference_modes(
-    session: AsyncSession, season: str, modes: dict[str, dict[str, str]]
-) -> None:
-    """Applique des bascules par case ; « csnpa » (le défaut) efface la bascule stockée."""
+def validate_reference_modes(modes: dict) -> None:
+    """Valide (sans écrire) des bascules par case ; ValueError en français."""
     if not isinstance(modes, dict):
         raise ValueError("Les bascules doivent être un objet.")
     for key, by_division in modes.items():
@@ -117,8 +125,12 @@ async def set_reference_modes(
             if mode not in REFERENCE_MODES:
                 raise ValueError(f"Mode de référence inconnu : {mode!r} (csnpa ou auto).")
 
-    row = await get_season(session, season)
-    merged = {k: dict(v) for k, v in (row.reference_modes or {}).items()}
+
+def merge_reference_modes(
+    base: dict[str, dict[str, str]], modes: dict[str, dict[str, str]]
+) -> dict[str, dict[str, str]]:
+    """Fusion (nouvel objet) : « csnpa » efface la bascule, sinon elle remplace."""
+    merged = {k: dict(v) for k, v in base.items()}
     for key, by_division in modes.items():
         cell = merged.setdefault(key, {})
         for division, mode in by_division.items():
@@ -128,7 +140,17 @@ async def set_reference_modes(
                 cell[division] = mode
         if not cell:
             del merged[key]
-    row.reference_modes = merged
+    return merged
+
+
+async def set_reference_modes(
+    session: AsyncSession, season: str, modes: dict[str, dict[str, str]]
+) -> None:
+    """Applique des bascules par case ; « csnpa » (le défaut) efface la bascule stockée."""
+    validate_reference_modes(modes)
+
+    row = await get_season(session, season)
+    row.reference_modes = merge_reference_modes(row.reference_modes or {}, modes)
     await session.flush()
 
 

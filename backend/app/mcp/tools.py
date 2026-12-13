@@ -7,6 +7,7 @@ l'import est réservé aux admins). L'import exige en plus le scope skatelab:imp
 from __future__ import annotations
 
 import ipaddress
+import re
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -195,6 +196,27 @@ def register_tools(server: MCPServer) -> None:
         programmes libres : données possiblement perdues, à signaler). Réservé à l'encadrement du club (refusé aux comptes skater).
         """
         return _slim(await api_get("/api/stats/france-clubs-reference", {"season": season, "until": until}))
+
+    @server.tool(annotations=READ_ONLY)
+    async def france_clubs_ideal_team(season: str) -> dict:
+        """Équipe idéale France Clubs du club pour une saison (`season` au format 2026-2027).
+
+        Points d'un patineur = 10 × score estimé (programme libre) / score de référence de sa
+        case (division, catégorie d'âge France Clubs, sexe). L'optimum est exact sous les
+        contraintes du Book CSNPA (chap. 4-D-1) : 2 à 6 titulaires par division engagée,
+        2 au plus par catégorie et par division, 18 au total, une seule division par
+        titulaire, division compatible avec le niveau (National D1, Fédéral D1-D2, Régional
+        D1-D3, R3 D2-D3), surclassement limité. Le résultat donne la composition (titulaires
+        puis remplaçants proposés, 6 max par division), le total, les divisions non remplies
+        (`shortfalls`), les remplaçants (`substitutes`, avec coulissage) et l'évaluation
+        détaillée (points par entrée et par division, non-conformités). Il dépend des
+        réglages partagés de l'onglet Club › France Clubs (références CSNPA ou calcul,
+        scores ajustés, patineurs inclus, règles). Réservé à l'encadrement du club (refusé
+        aux comptes skater).
+        """
+        if not re.fullmatch(r"\d{4}-\d{4}", season or ""):
+            raise ToolError("Saison invalide : format attendu AAAA-AAAA.")
+        return _slim(await api_get(f"/api/france-clubs/{season}/ideal-team"))
 
     @server.tool(annotations=READ_ONLY)
     async def get_score_elements(score_id: int) -> list[dict]:
