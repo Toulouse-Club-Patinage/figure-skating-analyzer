@@ -705,3 +705,25 @@ async def test_nettoyage_patineurs_sans_score_supprime_les_candidats(db_session,
     assert (await db_session.execute(select(Skater))).scalars().all() == []
     assert await _count_candidates(db_session) == 0
     assert (await db_session.execute(text("PRAGMA foreign_key_check"))).all() == []
+
+
+async def test_fusion_purge_les_candidats_perimes_de_la_cible(client, admin_token, db_session):
+    a = Skater(first_name="Zoé", last_name="CIBLE")
+    b = Skater(first_name="Zoé", last_name="SOURCE", licence_number="900001")
+    db_session.add_all([a, b])
+    await db_session.flush()
+    db_session.add(FrenchRankingLinkCandidate(licence_number="900003", skater_id=a.id,
+                                              status="pending"))
+    await db_session.commit()
+    a_id, b_id = a.id, b.id
+
+    resp = await client.post(
+        "/api/skaters/merge",
+        json={"target_id": a_id, "source_ids": [b_id]},
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+
+    assert resp.status_code == 200, resp.text
+    db_session.expire_all()
+    assert (await db_session.get(Skater, a_id)).licence_number == "900001"
+    assert (await db_session.execute(select(FrenchRankingLinkCandidate))).scalars().all() == []

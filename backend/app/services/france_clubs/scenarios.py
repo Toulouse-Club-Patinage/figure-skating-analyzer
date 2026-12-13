@@ -142,8 +142,27 @@ async def apply_to_settings(session: AsyncSession, season: str, data: dict) -> N
     await session.flush()
 
 
+def _dedupe(composition: list, skater_id: int) -> list:
+    """Une seule entrée de ``skater_id`` par division : la titulaire de préférence, sinon
+    la première."""
+    keep: dict[str, int] = {}
+    for i, item in enumerate(composition):
+        if not isinstance(item, dict) or item.get("skater_id") != skater_id:
+            continue
+        division = item.get("division")
+        if division not in keep or (item.get("role") == "titular"
+                                    and composition[keep[division]].get("role") != "titular"):
+            keep[division] = i
+    return [item for i, item in enumerate(composition)
+            if not (isinstance(item, dict) and item.get("skater_id") == skater_id)
+            or keep.get(item.get("division")) == i]
+
+
 def _rewrite(data: dict, source_id: int, target_id: int) -> dict | None:
-    """Instantané avec ``source_id`` remplacé par ``target_id`` ; None si inchangé."""
+    """Instantané avec ``source_id`` remplacé par ``target_id`` ; None si inchangé.
+
+    Si la cible figure déjà dans la même division, l'entrée en double est retirée (la
+    titulaire est gardée)."""
     changed = False
     composition = []
     for item in data.get("composition") or []:
@@ -151,6 +170,8 @@ def _rewrite(data: dict, source_id: int, target_id: int) -> dict | None:
             item = {**item, "skater_id": target_id}
             changed = True
         composition.append(item)
+    if changed:
+        composition = _dedupe(composition, target_id)
     scores = dict(data.get("score_overrides") or {})
     src, tgt = str(source_id), str(target_id)
     if src in scores:
@@ -171,3 +192,18 @@ async def rewrite_skater_ids(session: AsyncSession, source_id: int, target_id: i
         if new is not None:
             scenario.payload = new  # nouvel objet : détection du changement JSON
 
+
+async def remove_skater_ids(session: AsyncSession, skater_ids: set[int]) -> None:
+    """Patineurs supprimés : retire leurs entrées des compositions et leurs scores ajustés
+    dans les scénarios. ``flush`` à la charge de l'appelant."""
+    if not skater_ids:
+        return
+    keys = {str(i) for i in skater_ids}
+    for scenario in (await session.execute(select(FranceClubsScenario))).scalars().all():
+        data = scenario.payload or {}
+        composition = [item for item in data.get("composition") or []
+                       if not (isinstance(item, dict) and item.get("skater_id") in skater_ids)]
+        scores = {k: v for k, v in (data.get("score_overrides") or {}).items() if k not in keys}
+        if (len(composition) != len(data.get("composition") or [])
+                or len(scores) != len(data.get("score_overrides") or {})):
+            scenario.payload = {**data, "composition": composition, "score_overrides": scores}

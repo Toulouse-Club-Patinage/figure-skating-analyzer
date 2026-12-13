@@ -234,12 +234,15 @@ def optimize_payload(rows: list[RosterRow], refs: References, rules: Rules) -> d
     composition = result.composition + as_entries(proposals)
     evaluation = evaluate({r.candidate.skater_id: r.candidate for r in rows}, composition,
                           refs, rules)
+    placed = {e.skater_id for e in composition}
     return {
         "composition": [asdict(e) for e in composition],
         "total": result.total,
         "shortfalls": list(result.shortfalls),
         "substitutes": substitutes_json(proposals),
         "evaluation": asdict(evaluation),
+        "names": {str(r.candidate.skater_id): r.candidate.name for r in rows
+                  if r.candidate.skater_id in placed},
     }
 
 

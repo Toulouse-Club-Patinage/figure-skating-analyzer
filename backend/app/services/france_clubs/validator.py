@@ -205,8 +205,9 @@ def _structure_violations(candidates: dict[int, Candidate], composition: list[En
         if division in DIVISIONS and division not in engaged:
             out.append(Violation(
                 "division_non_engagee", "warning",
-                f"{division} n'est pas engagée : ses points ne comptent pas pour une équipe "
-                f"engagée sur {', '.join(engaged) or 'aucune division'}.",
+                f"{division} n'est pas engagée (équipe engagée sur "
+                f"{', '.join(engaged) or 'aucune division'}) : ses points sont comptés ici "
+                f"mais ne le seraient pas en compétition.",
                 division=division, book_ref=BOOK_COMPOSITION))
 
     per_cat = Counter((e.division, _category(e)) for e in titulars)
