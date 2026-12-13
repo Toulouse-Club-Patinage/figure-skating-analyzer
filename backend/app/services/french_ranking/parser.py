@@ -75,6 +75,15 @@ def parse_french_ranking(csv: str) -> list[LicenceRow]:
     i_fil, i_reg = col("filiere"), col("region")
     if i_nom < 0 or i_pre < 0 or i_lic < 0:
         raise ValueError("French Ranking: en-tête Nom/Prénom/Licence introuvable")
+    if i_club < 0:
+        # Feuille 2026-2027 : la colonne du club porte par erreur l'en-tête « Prénom »
+        # (deuxième occurrence, juste après le vrai prénom).
+        doubles = [i for i, h in enumerate(header) if h == header[i_pre] and i != i_pre]
+        i_club = doubles[0] if doubles else -1
+    if i_club < 0:
+        # Sans club, aucun patineur n'appartiendrait au club : on refuse le classement
+        # (le cache précédent est conservé) plutôt que de tout « dérapprocher ».
+        raise ValueError("French Ranking: colonne Club introuvable")
 
     def cell(row: list[str], idx: int) -> str:
         return (row[idx] if 0 <= idx < len(row) else "").strip()
