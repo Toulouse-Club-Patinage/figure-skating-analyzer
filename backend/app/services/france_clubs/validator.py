@@ -159,7 +159,7 @@ def evaluate(candidates: dict[int, Candidate], composition: list[Entry],
                 division=e.division, category=_category(e), skater_id=c.skater_id))
         entries.append(EntryResult(e, reference, entry_points(c.score, e, refs)))
 
-    violations.extend(_structure_violations(candidates, composition))
+    violations.extend(_structure_violations(candidates, composition, rules))
 
     divisions: dict[str, dict] = {
         d: {"points": 0.0, "titulars": 0, "substitutes": 0} for d in DIVISIONS}
@@ -180,8 +180,8 @@ def _name(candidates: dict[int, Candidate], skater_id: int) -> str:
     return c.name if c else f"Patineur n° {skater_id}"
 
 
-def _structure_violations(candidates: dict[int, Candidate],
-                          composition: list[Entry]) -> list[Violation]:
+def _structure_violations(candidates: dict[int, Candidate], composition: list[Entry],
+                          rules: Rules) -> list[Violation]:
     out: list[Violation] = []
     titulars = [e for e in composition if e.role == "titular"]
     subs = [e for e in composition if e.role == "substitute"]
@@ -198,6 +198,15 @@ def _structure_violations(candidates: dict[int, Candidate],
                 "min_titulaires_division", "error",
                 f"{division} : {n} titulaire, {MIN_TITULARS_PER_DIVISION} minimum pour engager "
                 f"la division.",
+                division=division, book_ref=BOOK_COMPOSITION))
+
+    engaged = [d for d in DIVISIONS if d in rules.engaged_divisions]
+    for division in sorted(tit_per_div):
+        if division in DIVISIONS and division not in engaged:
+            out.append(Violation(
+                "division_non_engagee", "warning",
+                f"{division} n'est pas engagée : ses points ne comptent pas pour une équipe "
+                f"engagée sur {', '.join(engaged) or 'aucune division'}.",
                 division=division, book_ref=BOOK_COMPOSITION))
 
     per_cat = Counter((e.division, _category(e)) for e in titulars)

@@ -225,3 +225,16 @@ def test_messages_en_francais():
     assert "2 maximum" in v.message
     assert v.message.startswith("D2 · Novice F")
     assert v.book_ref
+
+
+def test_division_non_engagee():
+    rules = Rules(engaged_divisions=("D1", "D3"))
+    ev = run([cand(1), cand(2), cand(3), cand(4)],
+             [tit(1, "D2"), tit(2, "D2"), tit(3, "D3"), tit(4, "D3")], rules=rules)
+    [v] = ev.violations
+    assert (v.rule, v.severity, v.division) == ("division_non_engagee", "warning", "D2")
+    assert "D2 n'est pas engagée" in v.message and "D1, D3" in v.message
+    assert ev.total == 50.0  # les points restent comptés
+    # un remplaçant dans une division non engagée ne déclenche rien
+    ev = run([cand(1), cand(2), cand(3)], [tit(1, "D3"), tit(2, "D3"), sub(3, "D2")], rules=rules)
+    assert ev.violations == []

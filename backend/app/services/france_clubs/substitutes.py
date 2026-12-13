@@ -115,6 +115,9 @@ def propose_substitutes(candidates: list[Candidate], titulars: list[Entry],
                 gain, age = o
                 cascade = None
                 if own is not None:
+                    # Limite connue (heuristique à un niveau, comme le prototype) : le même
+                    # non-titulaire peut servir de recomblement à plusieurs coulissages, et
+                    # son apport est alors compté dans le gain de chacun.
                     refill_points, refill_id = refill(own)
                     gain = gain - starter_points(own) + refill_points
                     cascade = (own.division, refill_id, refill_points)
