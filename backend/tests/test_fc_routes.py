@@ -199,3 +199,12 @@ async def test_saison_invalide(client, admin_token):
     r = await client.post("/api/france-clubs/2026-2028/optimize", json={},
                           headers=auth(admin_token))
     assert r.status_code == 400
+
+
+async def test_substitutes_ignore_titulaire_inconnu(client, db_session, coach_token):
+    ids = await _seed(db_session)
+    comp_ = [_e(ids["Ana"], "D3"), _e(ids["Bea"], "D3"), _e(9999, "D3")]
+    r = await client.post(BASE + "/substitutes", json={"composition": comp_},
+                          headers=auth(coach_token))
+    assert r.status_code == 200
+    assert {c["titular_id"] for c in r.json()["D3"]["coverage"]} == {ids["Ana"], ids["Bea"]}
