@@ -3,13 +3,15 @@
 Graphe : S → patineur (cap 1) → case (division, âge, sexe) (cap 1, gain = points)
 → division (cap 2 par case) → T. Pour chaque division engagée : un arc (cap 2, bonus M)
 puis un arc (cap 4, sans bonus) vers T, ce qui force 2 titulaires dès que possible et
-plafonne à 6. Les divisions non engagées n'ont pas d'arc vers T.
+plafonne à 6. Les divisions non engagées n'ont pas d'arc vers T. Le flot est résolu pour
+chaque sous-ensemble de divisions engagées (voir `optimize`).
 """
 
 from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
+from itertools import combinations
 
 from app.services.france_clubs.rules import allowed_ages, allowed_divisions
 from app.services.france_clubs.types import AGES, DIVISIONS, Candidate, Entry, References, Rules
@@ -122,23 +124,29 @@ def _solve(candidates: list[Candidate], refs: References, rules: Rules,
 
 
 def optimize(candidates: list[Candidate], refs: References, rules: Rules) -> OptimizeResult:
+    """Équipe idéale ; maximise d'abord le nombre de divisions remplies, puis les points.
+
+    Chaque sous-ensemble non vide des divisions engagées (7 au plus) est résolu avec le
+    bonus M ; on ne garde que les solutions où chacune de ses divisions a ≥ 2 titulaires.
+    Une relance « retirer la division en manque » ne suffit pas : elle peut retirer la
+    division qu'il fallait garder.
+    """
     engaged = tuple(d for d in DIVISIONS if d in rules.engaged_divisions)
-    shortfalls: list[str] = []
-    chosen: list[tuple[Entry, float]] = []
-    # Une division engagée qui ne peut pas avoir 2 titulaires est signalée, retirée, et
-    # l'équipe est recalculée : le bonus M a pu y attirer un patineur meilleur ailleurs.
-    for _ in range(len(DIVISIONS) + 1):
-        chosen = _solve(candidates, refs, rules, engaged)
-        counts = Counter(e.division for e, _ in chosen)
-        short = [d for d in engaged if counts[d] < MIN_TITULARS_PER_DIVISION]
-        if not short:
-            break
-        shortfalls.extend(short)
-        engaged = tuple(d for d in engaged if d not in short)
-    shortfalls = [d for d in DIVISIONS if d in shortfalls]
-    composition = sorted((e for e, _ in chosen),
+    best: tuple[int, float] | None = None
+    best_chosen: list[tuple[Entry, float]] = []
+    best_subset: tuple[str, ...] = ()
+    for size in range(len(engaged), 0, -1):
+        for subset in combinations(engaged, size):
+            chosen = _solve(candidates, refs, rules, subset)
+            counts = Counter(e.division for e, _ in chosen)
+            if any(counts[d] < MIN_TITULARS_PER_DIVISION for d in subset):
+                continue
+            key = (size, round(sum(p for _, p in chosen), 2))
+            if best is None or key > best:
+                best, best_chosen, best_subset = key, chosen, subset
+    shortfalls = [d for d in engaged if d not in best_subset]
+    composition = sorted((e for e, _ in best_chosen),
                          key=lambda e: (e.division, AGES.index(e.age_category), e.gender,
                                         e.skater_id))
-    total = round(sum(p for _, p in chosen), 2)
+    total = float(round(sum(p for _, p in best_chosen), 2))
     return OptimizeResult(composition=composition, total=total, shortfalls=shortfalls)
-

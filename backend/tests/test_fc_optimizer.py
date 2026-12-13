@@ -174,3 +174,59 @@ def test_composition_sortie_conforme():
     ev = evaluate({c.skater_id: c for c in cands}, result.composition, refs, rules)
     assert ev.total == pytest.approx(result.total, abs=0.01)
     assert all(e.role == "titular" for e in result.composition)
+
+
+def test_manque_choisit_la_bonne_division():
+    # A ne vaut cher qu'en D3, B qu'en D2 : aucune division ne peut en avoir 2 en restant
+    # « au bon endroit », mais D2 = {A, B} est valide (et D3 = {A, B} aussi).
+    refs = {("D2", "Novice", "F"): 10.0, ("D3", "Novice", "F"): 40.0,
+            ("D2", "Junior", "F"): 40.0, ("D3", "Junior", "F"): 10.0}
+    cands = [cand(1, score=30.0), cand(2, age="Junior", score=30.0)]
+    result = optimize(cands, refs, Rules(max_upgrade=0))
+    assert len(result.composition) == 2
+    assert len({e.division for e in result.composition}) == 1
+    assert result.total == 37.5
+    assert len(result.shortfalls) == 2
+
+
+def _brute_force_divisions(cands, refs, rules):
+    per_cand = []
+    for c in cands:
+        opts = [o for o in options(c, refs, rules) if o[0] in rules.engaged_divisions]
+        per_cand.append([None] + [Entry(c.skater_id, d, a, c.gender, "titular") for d, a, _ in opts])
+    best = (0, 0.0)
+    for combo in product(*per_cand):
+        comp = [e for e in combo if e is not None]
+        if errors(cands, comp, refs, rules):
+            continue
+        ev = evaluate({c.skater_id: c for c in cands}, comp, refs, rules)
+        filled = sum(1 for d in rules.engaged_divisions if ev.divisions[d]["titulars"] >= 2)
+        key = (filled, round(ev.total, 2))
+        if key > best:
+            best = key
+    return best
+
+
+def test_force_brute_trois_divisions_avec_manques():
+    rules = Rules(max_upgrade=0)
+    with_shortfall = 0
+    for seed in range(12):
+        rng = random.Random(1000 + seed)
+        refs = {(d, a, g): float(rng.randint(10, 50)) for d in ALL_DIVS
+                for a in ("Novice", "Junior") for g in ("F", "H")}
+        cands = [cand(i, age=rng.choice(["Novice", "Junior"]), gender=rng.choice("FH"),
+                      level=rng.choice(["R", "R", "R3", "F", "N"]), score=float(rng.randint(10, 60)))
+                 for i in range(1, 6)]
+        filled, total = _brute_force_divisions(cands, refs, rules)
+        result = optimize(cands, refs, rules)
+        assert 3 - len(result.shortfalls) == filled, seed
+        assert result.total == pytest.approx(total, abs=0.01), seed
+        assert errors(cands, result.composition, refs, rules) == []
+        with_shortfall += bool(result.shortfalls)
+    assert with_shortfall >= 5
+
+
+def test_total_est_un_float():
+    result = optimize([], {}, Rules())
+    assert isinstance(result.total, float)
+    assert isinstance(optimize([cand(1)], {("D3", "Novice", "F"): 20.0}, Rules()).total, float)
