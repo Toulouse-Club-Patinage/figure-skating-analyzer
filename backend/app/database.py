@@ -236,6 +236,20 @@ async def _backfill_categories() -> None:
             logger.info("Backfilled categories: %d scores, %d category_results", len(scores), len(cat_results))
 
 
+async def _delete_france_clubs_settings(session, skater_id: int) -> None:
+    """Supprime les réglages France Clubs d'un patineur avant sa suppression.
+
+    Les clés étrangères ne sont pas appliquées par SQLite ici : sans ce nettoyage,
+    des lignes orphelines feraient échouer le contrôle d'intégrité de la restauration.
+    """
+    from sqlalchemy import delete
+    from app.models.france_clubs import FranceClubsSkaterSetting
+
+    await session.execute(
+        delete(FranceClubsSkaterSetting).where(FranceClubsSkaterSetting.skater_id == skater_id)
+    )
+
+
 async def _merge_pair_skaters() -> None:
     """Merge old-format pair skater records into the correct format.
 
@@ -312,6 +326,8 @@ async def _merge_pair_skaters() -> None:
                 if not new.club and old.club:
                     new.club = old.club
 
+                # Réglages France Clubs : la table n'a pas de FK appliquée (pas de PRAGMA)
+                await _delete_france_clubs_settings(session, old.id)
                 await session.delete(old)
             else:
                 # No new-format record — just fix the old one in place
@@ -334,6 +350,7 @@ async def _merge_pair_skaters() -> None:
         orphans = (await session.execute(orphan_stmt)).scalars().all()
         if orphans:
             for orphan in orphans:
+                await _delete_france_clubs_settings(session, orphan.id)
                 await session.delete(orphan)
             await session.commit()
             logger.info("Deleted %d orphaned skater records", len(orphans))

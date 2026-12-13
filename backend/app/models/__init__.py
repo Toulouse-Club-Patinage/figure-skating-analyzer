@@ -19,6 +19,7 @@ from app.models.french_ranking_entry import FrenchRankingEntry
 from app.models.account_request import AccountRequest
 from app.models.french_ranking_link_candidate import FrenchRankingLinkCandidate
 from app.models.oauth import OAuthAuthRequest, OAuthClient, OAuthToken
+from app.models.france_clubs import FranceClubsScenario, FranceClubsSeason, FranceClubsSkaterSetting
 
 __all__ = [
     "Competition",
@@ -44,4 +45,7 @@ __all__ = [
     "OAuthAuthRequest",
     "OAuthClient",
     "OAuthToken",
+    "FranceClubsSeason",
+    "FranceClubsSkaterSetting",
+    "FranceClubsScenario",
 ]

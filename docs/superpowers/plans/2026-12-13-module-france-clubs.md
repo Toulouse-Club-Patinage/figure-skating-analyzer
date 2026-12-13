@@ -201,7 +201,7 @@ def entry_points(score: float | None, entry: Entry, refs: References) -> float |
 def evaluate(candidates: dict[int, Candidate], composition: list[Entry],
              refs: References, rules: Rules) -> Evaluation
 ```
-Identifiants de règles (exacts) : `patineur_inconnu`, `categorie_inconnue`, `sexe_incoherent`, `division_hors_filiere`, `r3_en_d1`, `sous_classement`, `surclassement`, `max_titulaires_division`, `min_titulaires_division`, `max_par_categorie`, `max_titulaires_club`, `max_remplacants_division`, `titulaire_plusieurs_divisions`, `doublon_division`, `reference_manquante`, `score_manquant`. Gravités : `surclassement` et `score_manquant` = warning, le reste error. Seuls les titulaires comptent dans les points et les totaux.
+Identifiants de règles (exacts) : `patineur_inconnu`, `categorie_inconnue`, `sexe_incoherent`, `division_hors_filiere`, `r3_en_d1`, `sous_classement`, `surclassement`, `max_titulaires_division`, `min_titulaires_division`, `division_non_engagee`, `max_par_categorie`, `max_titulaires_club`, `max_remplacants_division`, `titulaire_plusieurs_divisions`, `doublon_division`, `reference_manquante`, `score_manquant`. Gravités : `surclassement`, `score_manquant` et `division_non_engagee` = warning, le reste error. Seuls les titulaires comptent dans les points et les totaux.
 
 - [ ] **Step 1: Écrire les tests** (fabrique `cand(id, age="Novice", gender="F", level="R", score=30.0, **kw)` et références fictives `{("D1","Novice","F"): 40.0, ("D2","Novice","F"): 30.0, ("D3","Novice","F"): 20.0, ("D2","Junior","F"): 35.0, …}`)
 ```python
