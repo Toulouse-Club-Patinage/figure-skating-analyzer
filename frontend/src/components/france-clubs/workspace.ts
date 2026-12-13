@@ -1,6 +1,6 @@
 import type { FcEntry, FcScenarioPayload, FcSubstitutes } from "../../api/client";
 
-export type FcTab = "references" | "skaters" | "team" | "scenarios";
+export type FcTab = "references" | "team" | "scenarios";
 
 /**
  * État de travail remonté dans `FranceClubsPage`, partagé entre les onglets

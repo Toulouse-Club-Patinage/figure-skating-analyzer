@@ -7,26 +7,28 @@ import {
   type FcScenarioPayload,
   type FcSettingsOverride,
   type FcSkater,
+  type FcSkaterUpdate,
   type FcSubstituteProposal,
   type FcViolation,
 } from "../../api/client";
 import {
   addEntry,
-  allowedAges,
   applySubstitutes,
   canMoveTo,
   effectivePayload,
   entryResult,
   isDirty,
-  mergeRules,
   moveToDivision,
   removeEntry,
-  setAgeCategory,
   setRole,
+  setUpgraded,
+  splitOutside,
+  upgradeTarget,
   violationsFor,
 } from "./composition";
 import { FC_DIVISIONS, formatScore } from "./referenceModes";
-import { DEFAULT_RULES, scenarioToSettings } from "./scenarioDiff";
+import { scenarioToSettings } from "./scenarioDiff";
+import SkaterEditor from "./SkaterEditor";
 import { levelLabel } from "./sliderBounds";
 import type { FcWorkspace } from "./workspace";
 
@@ -55,6 +57,33 @@ function categoryLabel(age: string, gender: string): string {
   return `${age} ${gender}`;
 }
 
+function Switch({
+  checked,
+  disabled,
+  onChange,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative w-7 h-4 rounded-full shrink-0 transition-colors ${
+        checked ? "bg-primary" : "bg-outline-variant"
+      } ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
+    >
+      <span
+        className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${checked ? "left-3.5" : "left-0.5"}`}
+      />
+    </button>
+  );
+}
+
 interface CardProps {
   entry: FcEntry;
   skater: FcSkater | undefined;
@@ -65,7 +94,8 @@ interface CardProps {
   canWrite: boolean;
   menuOpen: boolean;
   onToggleMenu: () => void;
-  ages: string[];
+  scenarioOpen: boolean;
+  onUpdateSkater: (data: FcSkaterUpdate) => Promise<unknown>;
   onChange: (next: FcEntry[] | ((c: FcEntry[]) => FcEntry[])) => void;
   onMove: (to: string) => void;
   canMoveTo: (to: string) => boolean;
@@ -81,7 +111,8 @@ function EntryCard({
   canWrite,
   menuOpen,
   onToggleMenu,
-  ages,
+  scenarioOpen,
+  onUpdateSkater,
   onChange,
   onMove,
   canMoveTo,
@@ -89,7 +120,9 @@ function EntryCard({
   const bad = violations.some((v) => v.severity === "error");
   const warn = !bad && violations.length > 0;
   const isSub = entry.role === "substitute";
-  const upgraded = skater?.age_category != null && skater.age_category !== entry.age_category;
+  const natural = skater?.age_category ?? null;
+  const upgraded = natural != null && natural !== entry.age_category;
+  const target = upgradeTarget(natural);
 
   let subtitle: string;
   if (isSub) {
@@ -101,7 +134,6 @@ function EntryCard({
     subtitle = [
       categoryLabel(entry.age_category, entry.gender),
       skater ? levelLabel(skater.level) : null,
-      upgraded ? `surclassé·e (${skater?.age_category})` : null,
     ]
       .filter(Boolean)
       .join(" · ");
@@ -111,8 +143,6 @@ function EntryCard({
     e.dataTransfer.setData(DRAG_ENTRY, JSON.stringify({ skater_id: entry.skater_id, division: entry.division }));
     e.dataTransfer.effectAllowed = "move";
   };
-
-  const ageOptions = ages.includes(entry.age_category) ? ages : [entry.age_category, ...ages];
 
   return (
     <div>
@@ -132,7 +162,21 @@ function EntryCard({
       >
         <span className="min-w-0">
           <span className="block truncate">
+            {upgraded && (
+              <span
+                className="mr-1 font-bold text-primary"
+                title={`Surclassé·e (catégorie d'âge : ${natural})`}
+                aria-label="surclassé·e"
+              >
+                ↑
+              </span>
+            )}
             {name(entry.skater_id)}
+            {skater && !skater.linked && (
+              <span className="ml-1 text-[10px] text-error" title="Le Book exige un classement au French Ranking">
+                non rapproché
+              </span>
+            )}
             {(bad || warn) && <span className="ml-1">⚠</span>}
           </span>
           <small className="block text-[10.5px] text-on-surface-variant truncate">{subtitle}</small>
@@ -159,23 +203,26 @@ function EntryCard({
               {v.message}
             </p>
           ))}
-          <label className="flex items-center gap-2">
-            Catégorie
-            <select
-              value={entry.age_category}
-              disabled={!canWrite}
-              onChange={(e) =>
-                onChange((c) => setAgeCategory(c, entry.skater_id, entry.division, e.target.value))
-              }
-              className="bg-surface-container-lowest rounded-md px-1.5 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-60"
-            >
-              {ageOptions.map((a) => (
-                <option key={a} value={a}>
-                  {categoryLabel(a, entry.gender)}
-                </option>
-              ))}
-            </select>
-          </label>
+          {skater && (
+            <SkaterEditor
+              skater={skater}
+              canWrite={canWrite}
+              scenarioOpen={scenarioOpen}
+              onUpdate={onUpdateSkater}
+            />
+          )}
+          {natural && (target || upgraded) && (
+            <label className="flex items-center gap-2">
+              <Switch
+                checked={upgraded}
+                disabled={!canWrite}
+                onChange={(on) =>
+                  onChange((c) => setUpgraded(c, entry.skater_id, entry.division, natural, on))
+                }
+              />
+              Surclasser ({natural} → {upgraded ? entry.age_category : target})
+            </label>
+          )}
           {canWrite && (
             <div className="flex flex-wrap gap-1.5">
               <button
@@ -249,7 +296,6 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
     return scenarioToSettings(scenario, refsQ.data.cells, skatersQ.data);
   }, [scenario, refsQ.data, skatersQ.data]);
   const ready = settings !== null;
-  const rules = mergeRules(rulesQ.data ?? DEFAULT_RULES, settings?.rules);
   const sharedLoaded = refsQ.data != null && rulesQ.data != null && skatersQ.data != null;
 
   // Une réponse arrivée après un changement de saison est ignorée.
@@ -327,6 +373,17 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
       setScenarioName("");
     },
   });
+
+  // Réglages partagés d'un patineur (score de référence, fiche, inclusion).
+  const updateSkater = useMutation({
+    mutationFn: (v: { id: number; data: FcSkaterUpdate }) =>
+      api.franceClubs.updateSkater(season, v.id, v.data),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["fc-skaters", season] }),
+  });
+  const onUpdateSkater = (id: number) => (data: FcSkaterUpdate) => {
+    updateSkater.reset();
+    return updateSkater.mutateAsync({ id, data });
+  };
 
   const resetMessages = () => {
     setNotice(null);
@@ -408,8 +465,7 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
     );
   };
 
-  const placed = new Set(composition.map((e) => e.skater_id));
-  const outside = skaters.filter((s) => s.included && !placed.has(s.skater_id));
+  const { available: outside, excluded } = splitOutside(skaters, composition);
   const violations = evaluation?.violations ?? [];
   const errors = violations.filter((v) => v.severity === "error");
   const warnings = violations.filter((v) => v.severity === "warning");
@@ -483,7 +539,7 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
         </p>
       ))}
       {notice && <p className="text-xs text-error">{notice}</p>}
-      {[optimize, substitutes, save].map((m, i) =>
+      {[optimize, substitutes, save, updateSkater].map((m, i) =>
         m.isError ? (
           <p key={i} className="text-xs text-error">
             {String(m.error)}
@@ -552,7 +608,8 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
                 canWrite={canWrite}
                 menuOpen={menu === key}
                 onToggleMenu={() => setMenu(menu === key ? null : key)}
-                ages={allowedAges(s?.age_category ?? null, rules.max_upgrade)}
+                scenarioOpen={hasOwnSettings}
+                onUpdateSkater={onUpdateSkater(e.skater_id)}
                 onChange={change}
                 onMove={(to) => move(e.skater_id, e.division, to)}
                 canMoveTo={(to) => canMoveTo(composition, e.skater_id, to)}
@@ -623,47 +680,106 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
         ) : outside.length === 0 ? (
           <p className="text-xs text-on-surface-variant">Tous les patineurs inclus sont placés.</p>
         ) : (
-          <div className="grid gap-1.5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-1.5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 items-start">
             {outside.map((s) => {
               const placeable = s.age_category != null && s.gender != null;
+              const key = `out|${s.skater_id}`;
               return (
-                <div
-                  key={s.skater_id}
-                  draggable={canWrite && placeable}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData(DRAG_NEW, String(s.skater_id));
-                    e.dataTransfer.effectAllowed = "copy";
-                  }}
-                  className={`flex justify-between items-center gap-2 text-xs px-2.5 py-1.5 rounded-lg bg-surface-container-lowest ${
-                    canWrite && placeable ? "cursor-grab" : ""
-                  }`}
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate text-on-surface">{s.name}</span>
-                    <small className="block text-[10.5px] text-on-surface-variant">
-                      {placeable ? categoryLabel(s.age_category!, s.gender!) : "catégorie à saisir"} ·{" "}
-                      {levelLabel(s.level)} · <span className="font-mono">{formatScore(s.effective_score)}</span>
-                    </small>
-                  </span>
-                  {canWrite && placeable && (
-                    <span className="flex gap-1">
-                      {s.allowed_divisions.map((d) => (
+                <div key={s.skater_id}>
+                  <div
+                    draggable={canWrite && placeable}
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData(DRAG_NEW, String(s.skater_id));
+                      e.dataTransfer.effectAllowed = "copy";
+                    }}
+                    className={`flex justify-between items-center gap-2 text-xs px-2.5 py-1.5 rounded-lg bg-surface-container-lowest ${
+                      canWrite && placeable ? "cursor-grab" : ""
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setMenu(menu === key ? null : key)}
+                      className="min-w-0 text-left flex-1"
+                    >
+                      <span className="block truncate text-on-surface">
+                        {s.name}
+                        {!s.linked && (
+                          <span className="ml-1 text-[10px] text-error" title="Le Book exige un classement au French Ranking">
+                            non rapproché
+                          </span>
+                        )}
+                      </span>
+                      <small className="block text-[10.5px] text-on-surface-variant">
+                        {placeable ? categoryLabel(s.age_category!, s.gender!) : "catégorie à saisir"} ·{" "}
+                        {levelLabel(s.level)} · <span className="font-mono">{formatScore(s.effective_score)}</span>
+                      </small>
+                    </button>
+                    {canWrite && placeable && (
+                      <span className="flex gap-1">
+                        {s.allowed_divisions.map((d) => (
+                          <button
+                            key={d}
+                            type="button"
+                            className={chip}
+                            title={`Ajouter en ${d}`}
+                            onClick={() => addToDivision(s, d)}
+                          >
+                            + {d}
+                          </button>
+                        ))}
+                      </span>
+                    )}
+                  </div>
+                  {menu === key && (
+                    <div className="mt-1 mb-2 p-2 rounded-lg bg-surface-container-highest text-xs space-y-2">
+                      <SkaterEditor
+                        skater={s}
+                        canWrite={canWrite}
+                        scenarioOpen={hasOwnSettings}
+                        onUpdate={onUpdateSkater(s.skater_id)}
+                      />
+                      {canWrite && (
                         <button
-                          key={d}
                           type="button"
-                          className={chip}
-                          title={`Ajouter en ${d}`}
-                          onClick={() => addToDivision(s, d)}
+                          className={`${chip} text-error`}
+                          onClick={() => {
+                            setMenu(null);
+                            void onUpdateSkater(s.skater_id)({ included: false }).catch(() => undefined);
+                          }}
                         >
-                          + {d}
+                          Exclure
                         </button>
-                      ))}
-                    </span>
+                      )}
+                    </div>
                   )}
                 </div>
               );
             })}
           </div>
+        )}
+        {excluded.length > 0 && (
+          <details className="mt-3 text-xs">
+            <summary className="cursor-pointer text-on-surface-variant">Exclus ({excluded.length})</summary>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {excluded.map((s) => (
+                <span
+                  key={s.skater_id}
+                  className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-surface-container-lowest text-on-surface-variant"
+                >
+                  {s.name}
+                  {canWrite && (
+                    <button
+                      type="button"
+                      className={chip}
+                      onClick={() => void onUpdateSkater(s.skater_id)({ included: true }).catch(() => undefined)}
+                    >
+                      Inclure
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+          </details>
         )}
       </div>
     </div>

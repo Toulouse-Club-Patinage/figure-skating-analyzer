@@ -77,9 +77,9 @@ Attention : ce ne sont pas les bornes des catégories nationales individuelles
 (National Junior = 13-19 ans). Date de naissance : cache French Ranking via le
 rapprochement ; à défaut, catégorie saisie à la main par patineur.
 
-Surclassement : autorisé (Book). L'optimiseur se limite à `max_upgrade` catégories
-au-dessus (réglage, défaut 1 comme le prototype). Le validateur : catégorie
-inférieure → erreur ; au-delà de `max_upgrade` → avertissement non bloquant.
+Surclassement : autorisé (Book), **une catégorie au-dessus au plus** (décision du
+club, ce n'est pas un réglage). Le validateur : catégorie inférieure → erreur ;
+surclassement de plus d'une catégorie → erreur.
 
 ### Niveau et divisions possibles
 
@@ -88,7 +88,7 @@ inférieure → erreur ; au-delà de `max_upgrade` → avertissement non bloquan
 | National | D1 |
 | Fédéral | D1, D2 |
 | Régional (R1, R2 ; **R1 Minime compris**) | D1, D2, D3 |
-| Régional R3 (A/B/C) | D2, D3 ; D1 seulement si la règle « R3 en D1 » est activée ou si le patineur a l'exception D1 |
+| Régional R3 (A/B/C) | D1, D2, D3 (toujours possible, ni règle ni exception) |
 
 Niveau de la saison : filière du French Ranking (Nationale/Fédérale/Régionale), précisé
 R1/R2/R3 par le `skating_level` du score le plus récent de la saison en cours (sinon de
@@ -106,9 +106,8 @@ Messages en français, explicites. Règles :
 | Règle | Gravité |
 |---|---|
 | Division hors filière (N hors D1, F en D3) | erreur |
-| R3 en D1 sans règle ni exception | erreur |
 | Catégorie inférieure à la catégorie d'âge | erreur |
-| Surclassement au-delà de `max_upgrade` | avertissement |
+| Surclassement de plus d'une catégorie | erreur |
 | Plus de 6 titulaires dans une division | erreur |
 | Moins de 2 titulaires dans une division engagée (≥ 1 titulaire = engagée) | erreur |
 | Titulaire dans une division hors `engaged_divisions` (points comptés quand même) | avertissement |
@@ -170,7 +169,7 @@ calcul. Bornes : 0 à 1,5 × la plus haute référence des divisions possibles.
 Flot de coût maximal (plus courts chemins successifs, Python pur, aucune dépendance) :
 source → patineur (cap 1) → case (division, âge, sexe) (cap 1, gain = points) → division
 (cap 2 par case) → puits (cap 6 par division). Options d'un patineur : divisions
-possibles × catégories de son âge à `âge + max_upgrade`, références effectives.
+possibles × sa catégorie d'âge et celle au-dessus, références effectives.
 
 Divisions engagées : réglage `engaged_divisions` (défaut D1/D2/D3, nécessaire pour
 le challenge). Les divisions non engagées n'ont pas d'arc vers le puits. Minimum 2 par
@@ -196,11 +195,11 @@ Nouvelles tables (création auto via `Base.metadata`, colonnes ajoutées via le 
 existant de `database.py`) :
 
 - `france_clubs_seasons` : `season` (unique), `reference_modes` JSON
-  (`{"Novices dames": {"D2": "auto"}}`), `rules` JSON (`allow_r3_in_d1`=false,
-  `max_upgrade`=1, `engaged_divisions`=[D1,D2,D3], `reliability_threshold`=8).
+  (`{"Novices dames": {"D2": "auto"}}`), `rules` JSON (`engaged_divisions`=[D1,D2,D3], `reliability_threshold`=8 ; les
+  anciennes clés `allow_r3_in_d1` et `max_upgrade` sont ignorées).
 - `france_clubs_skater_settings` : `season`, `skater_id`, `included` (null = défaut),
   `score_override`, `age_category_override`, `gender_override`, `level_override`,
-  `d1_exception` ; unique (`season`, `skater_id`).
+  `d1_exception` (obsolète, plus utilisée) ; unique (`season`, `skater_id`).
 - `france_clubs_scenarios` : `season`, `name`, `created_by`, timestamps, `payload` JSON
   = instantané `{composition, reference_modes, score_overrides, rules}`.
   `composition` = liste `{skater_id, division, age_category, gender, role: titular|substitute}`.
@@ -253,17 +252,20 @@ Fiche patineur : champ `french_ranking` ajouté à la réponse existante.
 ## Écrans
 
 Nouvel onglet **France Clubs** dans `ClubTabBar` (`/club/france-clubs`), visible
-admin/coach/reader, quatre sous-onglets :
+admin/coach/reader, trois sous-onglets (l'ancien onglet Patineurs est fusionné dans
+Équipe) :
 
 1. **Références** — maquette `references.html`.
-2. **Patineurs** — maquette `patineurs.html` (inclus, patineur, catégorie FC, niveau,
-   divisions, curseur score estimé).
-3. **Équipe** — trois colonnes D1/D2/D3, titulaires puis remplaçants ; « Proposer
+2. **Équipe** — trois colonnes D1/D2/D3, titulaires puis remplaçants ; « Proposer
    l'équipe idéale », « Proposer les remplaçants », glisser-déposer entre divisions,
-   clic sur une carte → catégorie / rôle ; total, totaux par division, écart à
+   clic sur une carte → mini-carte : curseur du score de référence (réglage partagé du
+   patineur, inactif quand un scénario est ouvert), interrupteur « Surclasser », rôle,
+   déplacement ; un crayon déplie la fiche (catégorie d'âge, sexe, niveau). Patineur
+   surclassé marqué ↑. « Hors équipe » : inclus non placés (même mini-carte + Exclure),
+   puis « Exclus (n) » repliés avec Inclure ; badge « non rapproché » French Ranking ; total, totaux par division, écart à
    l'optimum, panneau des non-conformités ; rappel du Book ; « Enregistrer le
    scénario… » ; alerte avant de quitter avec des modifications.
-4. **Scénarios** — liste (total, D1/D2/D3, état), sélection de deux → différences
+3. **Scénarios** — liste (total, D1/D2/D3, état), sélection de deux → différences
    (entrées/sorties, références et scores qui diffèrent).
 
 Kinetic Lens, Tailwind seul, texte en français, scores en `font-mono`. Glisser-déposer :
@@ -306,7 +308,7 @@ lecture de `loopback.py` (`^/api/france-clubs/\d{4}-\d{4}/ideal-team$`) ; refus�
 - Rôles : admin/coach écrivent, reader lit, skater refusé.
 - Couples hors périmètre v1.
 - Titulaire dans une seule division ; remplaçant possible dans plusieurs.
-- `max_upgrade` = 1 par défaut ; au-delà, simple avertissement.
+- Surclassement d'une catégorie au plus ; au-delà, erreur.
 - Bascules et curseurs partagés entre utilisateurs ; scénarios = instantanés.
 - Curseur 0 → 1,5 × référence max ; pas de commentaire sur l'ajustement.
 - Pas de création automatique de patineur lors du rapprochement French Ranking.

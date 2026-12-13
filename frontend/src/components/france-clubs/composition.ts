@@ -61,11 +61,32 @@ export function isDirty(c: FcEntry[], saved: FcEntry[]): boolean {
   return a.some((k, i) => k !== b[i]);
 }
 
-/** Catégories où le patineur peut être engagé : la sienne puis jusqu'à `maxUpgrade` au-dessus. */
-export function allowedAges(age: string | null, maxUpgrade: number): string[] {
+/** Catégorie de surclassement (une au-dessus, au plus) ; null pour un senior ou une catégorie inconnue. */
+export function upgradeTarget(age: string | null): string | null {
   const i = age ? (FC_AGES as readonly string[]).indexOf(age) : -1;
-  if (i < 0) return [];
-  return FC_AGES.slice(i, i + Math.max(0, maxUpgrade) + 1);
+  return i >= 0 && i + 1 < FC_AGES.length ? FC_AGES[i + 1] : null;
+}
+
+/** Interrupteur de surclassement : catégorie naturelle ↔ catégorie au-dessus. */
+export function setUpgraded(
+  c: FcEntry[],
+  skaterId: number,
+  division: string,
+  natural: string,
+  on: boolean,
+): FcEntry[] {
+  const target = on ? upgradeTarget(natural) : natural;
+  return target ? setAgeCategory(c, skaterId, division, target) : [...c];
+}
+
+/** Patineurs hors composition : inclus disponibles d'un côté, exclus de l'autre. */
+export function splitOutside(
+  skaters: FcSkater[],
+  c: FcEntry[],
+): { available: FcSkater[]; excluded: FcSkater[] } {
+  const placed = new Set(c.map((e) => e.skater_id));
+  const free = skaters.filter((s) => !placed.has(s.skater_id));
+  return { available: free.filter((s) => s.included), excluded: free.filter((s) => !s.included) };
 }
 
 /** Remplace les remplaçants des divisions proposées par la proposition ; le reste est conservé. */

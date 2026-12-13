@@ -10,8 +10,6 @@ import type {
 import { FC_DIVISIONS, formatScore } from "./referenceModes";
 
 export const DEFAULT_RULES: FcRules = {
-  allow_r3_in_d1: false,
-  max_upgrade: 1,
   engaged_divisions: ["D1", "D2", "D3"],
   reliability_threshold: 8,
 };

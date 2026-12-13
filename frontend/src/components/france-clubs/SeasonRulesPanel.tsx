@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type FcRules } from "../../api/client";
 import { FC_DIVISIONS } from "./referenceModes";
-import { MAX_UPGRADE_OPTIONS, parseThreshold, toggleEngaged, upgradeLabel } from "./seasonRules";
+import { parseThreshold, toggleEngaged } from "./seasonRules";
 
 interface Props {
   season: string;
@@ -10,8 +10,9 @@ interface Props {
 }
 
 /**
- * Règles de la saison (divisions engagées, R3 en D1, surclassement, seuil de
- * fiabilité). Chaque changement est envoyé aussitôt (seulement le champ modifié) ;
+ * Règles de la saison (divisions engagées, seuil de fiabilité du calcul auto).
+ * Le R3 en D1 est toujours permis et le surclassement limité à une catégorie :
+ * ce ne sont pas des réglages. Chaque changement est envoyé aussitôt (seulement le champ modifié) ;
  * en cas d'échec, les valeurs du serveur sont réaffichées avec le message d'erreur.
  */
 export default function SeasonRulesPanel({ season, canWrite }: Props) {
@@ -95,42 +96,6 @@ export default function SeasonRulesPanel({ season, canWrite }: Props) {
             );
           })}
         </fieldset>
-
-        <label className="flex items-center gap-2">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={rules.allow_r3_in_d1}
-            disabled={disabled}
-            onClick={() => save.mutate({ allow_r3_in_d1: !rules.allow_r3_in_d1 })}
-            className={`relative w-7 h-4 rounded-full shrink-0 transition-colors ${
-              rules.allow_r3_in_d1 ? "bg-primary" : "bg-outline-variant"
-            } ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
-          >
-            <span
-              className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${
-                rules.allow_r3_in_d1 ? "left-3.5" : "left-0.5"
-              }`}
-            />
-          </button>
-          Autoriser les R3 en D1
-        </label>
-
-        <label className="flex items-center gap-2">
-          <span className="text-on-surface-variant">Surclassement maximum</span>
-          <select
-            value={rules.max_upgrade}
-            disabled={disabled}
-            onChange={(e) => save.mutate({ max_upgrade: Number(e.target.value) })}
-            className="bg-surface-container-lowest rounded-md px-1.5 py-1 text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-60"
-          >
-            {MAX_UPGRADE_OPTIONS.map((n) => (
-              <option key={n} value={n}>
-                {upgradeLabel(n)}
-              </option>
-            ))}
-          </select>
-        </label>
 
         <label className="flex items-center gap-2">
           <span className="text-on-surface-variant">Seuil de fiabilité du calcul auto</span>

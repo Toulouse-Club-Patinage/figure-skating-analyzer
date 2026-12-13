@@ -1,13 +1,5 @@
 import { FC_DIVISIONS } from "./referenceModes";
 
-/** Surclassement maximal accepté par le serveur : 0 à 5 catégories (AGES − 1). */
-export const MAX_UPGRADE_OPTIONS = [0, 1, 2, 3, 4, 5];
-
-export function upgradeLabel(n: number): string {
-  if (n === 0) return "Aucun";
-  return n === 1 ? "1 catégorie" : `${n} catégories`;
-}
-
 /** Bascule une division engagée ; null si c'était la dernière (au moins une requise). */
 export function toggleEngaged(engaged: string[], division: string): string[] | null {
   const next = engaged.includes(division)

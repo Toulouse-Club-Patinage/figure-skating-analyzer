@@ -75,12 +75,12 @@ describe("scenarioToSettings", () => {
     const p = payload({
       reference_modes: { "Minimes dames": { D3: "auto" } },
       score_overrides: { "3": 25, "4": 12 },
-      rules: { max_upgrade: 2 },
+      rules: { reliability_threshold: 5 },
     });
     expect(scenarioToSettings(p, cells, skaters)).toEqual({
       reference_modes: { "Minimes dames": { D3: "auto" }, "Novices dames": { D2: "csnpa" } },
       score_overrides: { "1": null, "3": 25, "4": 12 },
-      rules: { allow_r3_in_d1: false, max_upgrade: 2, engaged_divisions: ["D1", "D2", "D3"], reliability_threshold: 8 },
+      rules: { engaged_divisions: ["D1", "D2", "D3"], reliability_threshold: 5 },
     });
   });
 

@@ -1021,9 +1021,8 @@ export interface FcReferences {
   threshold: number;
 }
 
+/** Règles de saison (le R3 en D1 est toujours permis ; surclassement d'une catégorie au plus). */
 export interface FcRules {
-  allow_r3_in_d1: boolean;
-  max_upgrade: number;
   engaged_divisions: string[];
   reliability_threshold: number;
 }
@@ -1033,7 +1032,6 @@ export interface FcSkaterOverrides {
   age_category_override?: string | null;
   gender_override?: FcGender | null;
   level_override?: FcLevel | null;
-  d1_exception?: boolean;
 }
 
 export interface FcSkater {
@@ -1060,7 +1058,6 @@ export interface FcSkaterUpdate {
   age_category_override?: string | null;
   gender_override?: FcGender | null;
   level_override?: FcLevel | null;
-  d1_exception?: boolean;
 }
 
 export interface FcEntry {

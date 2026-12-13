@@ -48,7 +48,7 @@ export default function ScoreSlider({ autoScore, autoLabel, override, max, disab
   const source = touched ? "ajusté" : scoreSource(override, autoScore);
 
   return (
-    <div className="flex items-center gap-2 min-w-[260px]">
+    <div className="flex items-center gap-2 w-full min-w-0">
       <div className="relative flex-1">
         {autoScore != null && (
           <div

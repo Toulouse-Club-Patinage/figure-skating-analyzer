@@ -6,7 +6,6 @@ import ClubTabBar from "../components/ClubTabBar";
 import { useConfirmDialog } from "../components/ConfirmDialog";
 import ReferencesTab from "../components/france-clubs/ReferencesTab";
 import ScenariosTab from "../components/france-clubs/ScenariosTab";
-import SkatersTab from "../components/france-clubs/SkatersTab";
 import TeamTab from "../components/france-clubs/TeamTab";
 import {
   UNSAVED_CONFIRM,
@@ -19,7 +18,6 @@ import { useLeaveGuard } from "../utils/leaveGuard";
 
 const TABS: { id: FcTab; label: string }[] = [
   { id: "references", label: "Références" },
-  { id: "skaters", label: "Patineurs" },
   { id: "team", label: "Équipe" },
   { id: "scenarios", label: "Scénarios" },
 ];
@@ -155,8 +153,6 @@ export default function FranceClubsPage() {
         </p>
       ) : tab === "references" ? (
         <ReferencesTab season={workspace.season} canWrite={canWrite} />
-      ) : tab === "skaters" ? (
-        <SkatersTab season={workspace.season} canWrite={canWrite} />
       ) : tab === "team" ? (
         <TeamTab workspace={workspace} />
       ) : (

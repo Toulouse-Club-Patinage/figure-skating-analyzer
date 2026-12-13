@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { FcEntry, FcReferenceCell, FcSkater, FcSubstitutes, FcViolation } from "../../../api/client";
 import {
   addEntry,
-  allowedAges,
   applySubstitutes,
   canMoveTo,
   effectivePayload,
@@ -12,6 +11,9 @@ import {
   removeEntry,
   setAgeCategory,
   setRole,
+  setUpgraded,
+  splitOutside,
+  upgradeTarget,
   violationsFor,
 } from "../composition";
 
@@ -103,15 +105,23 @@ describe("isDirty", () => {
   });
 });
 
-describe("allowedAges", () => {
-  it("catégorie du patineur jusqu'à max_upgrade au-dessus", () => {
-    expect(allowedAges("Minime", 1)).toEqual(["Minime", "Novice"]);
-    expect(allowedAges("Junior", 2)).toEqual(["Junior", "Senior"]);
-    expect(allowedAges("Novice", 0)).toEqual(["Novice"]);
+describe("surclassement (une catégorie au plus)", () => {
+  it("catégorie au-dessus, aucune pour un senior ou une catégorie inconnue", () => {
+    expect(upgradeTarget("Minime")).toBe("Novice");
+    expect(upgradeTarget("Senior")).toBeNull();
+    expect(upgradeTarget(null)).toBeNull();
   });
 
-  it("catégorie inconnue → aucune", () => {
-    expect(allowedAges(null, 1)).toEqual([]);
+  it("l'interrupteur passe de la catégorie naturelle à celle au-dessus, et retour", () => {
+    const up = setUpgraded(frozen(), 2, "D2", "Minime", true);
+    expect(up.find((e) => e.skater_id === 2)?.age_category).toBe("Novice");
+    const back = setUpgraded(up, 2, "D2", "Minime", false);
+    expect(back.find((e) => e.skater_id === 2)?.age_category).toBe("Minime");
+  });
+
+  it("sans catégorie au-dessus : composition inchangée", () => {
+    const c = [{ ...chloe, age_category: "Senior" }];
+    expect(setUpgraded(c, 3, "D2", "Senior", true)).toEqual(c);
   });
 });
 
@@ -187,7 +197,7 @@ describe("effectivePayload", () => {
   });
   const cells = [cell("Novices dames", "D2", "auto"), cell("Novices dames", "D3", "csnpa")];
   const skaters = [skater(1, 45), skater(2, null), skater(3, 20)];
-  const rules = { allow_r3_in_d1: false, max_upgrade: 1, engaged_divisions: ["D1", "D2", "D3"], reliability_threshold: 8 };
+  const rules = { engaged_divisions: ["D1", "D2", "D3"], reliability_threshold: 8 };
 
   it("sans réglages propres : bascules, ajustements et règles partagés", () => {
     expect(effectivePayload(base(), cells, skaters, rules, {})).toEqual({
@@ -202,10 +212,21 @@ describe("effectivePayload", () => {
     const out = effectivePayload(base(), cells, skaters, rules, {
       reference_modes: { "Novices dames": { D2: "csnpa", D3: "auto" } },
       score_overrides: { "1": null, "2": 12 },
-      rules: { max_upgrade: 2 },
+      rules: { reliability_threshold: 5 },
     });
     expect(out.reference_modes).toEqual({ "Novices dames": { D3: "auto" } });
     expect(out.score_overrides).toEqual({ "2": 12, "3": 20 });
-    expect(out.rules).toEqual({ ...rules, max_upgrade: 2 });
+    expect(out.rules).toEqual({ ...rules, reliability_threshold: 5 });
+  });
+});
+
+describe("splitOutside", () => {
+  const sk = (skater_id: number, included: boolean) => ({ skater_id, included }) as FcSkater;
+
+  it("inclus non placés d'un côté, exclus non placés de l'autre", () => {
+    const skaters = [sk(1, true), sk(4, true), sk(5, false), sk(2, false)];
+    const { available, excluded } = splitOutside(skaters, base());
+    expect(available.map((s) => s.skater_id)).toEqual([4]);
+    expect(excluded.map((s) => s.skater_id)).toEqual([5]);
   });
 });
