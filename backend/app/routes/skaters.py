@@ -18,6 +18,7 @@ from app.models.skater import Skater
 from app.models.score import Score
 from app.models.competition import Competition
 from app.models.category_result import CategoryResult
+from app.models.france_clubs import FranceClubsSkaterSetting
 
 
 @get("/")
@@ -333,6 +334,24 @@ async def merge_skaters(request: Request, session: AsyncSession, data: dict) -> 
                 await session.delete(link)
             else:
                 link.skater_id = target.id
+
+        # 3b. Reassign France Clubs skater settings (target's row wins on (season) conflict)
+        target_seasons = set((await session.execute(
+            select(FranceClubsSkaterSetting.season).where(
+                FranceClubsSkaterSetting.skater_id == target.id
+            )
+        )).scalars().all())
+        source_settings = (await session.execute(
+            select(FranceClubsSkaterSetting).where(
+                FranceClubsSkaterSetting.skater_id == source.id
+            )
+        )).scalars().all()
+        for setting in source_settings:
+            if setting.season in target_seasons:
+                await session.delete(setting)
+            else:
+                setting.skater_id = target.id
+                target_seasons.add(setting.season)
 
         # 4. Flush before deleting source (no CASCADE on Score/CategoryResult FKs)
         await session.flush()

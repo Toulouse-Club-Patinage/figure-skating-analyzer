@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from litestar import Router, get, post, patch, delete, Request, Response
 from litestar.di import Provide
 from litestar.exceptions import NotFoundException
-from sqlalchemy import select, func
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.guards import require_admin
@@ -183,6 +183,15 @@ async def delete_user(
     )
     for link in existing_links.scalars().all():
         await session.delete(link)
+
+    # Scénarios France Clubs : conservés, auteur effacé (SET NULL non appliqué par SQLite)
+    from app.models.france_clubs import FranceClubsScenario
+
+    await session.execute(
+        update(FranceClubsScenario)
+        .where(FranceClubsScenario.created_by == user_id)
+        .values(created_by=None)
+    )
 
     await session.delete(user)
     await session.commit()
