@@ -11,6 +11,7 @@ import type {
   FcSubstitutes,
   FcViolation,
 } from "../../api/client";
+import { FC_DIVISIONS } from "./referenceModes";
 import { FC_AGES } from "./sliderBounds";
 
 /*
@@ -47,6 +48,24 @@ export function removeEntry(c: FcEntry[], skaterId: number, division: string): F
 
 export function addEntry(c: FcEntry[], e: FcEntry): FcEntry[] {
   return [...c.map((x) => ({ ...x })), { ...e }];
+}
+
+/**
+ * Divisions supérieures où un titulaire peut aussi être remplaçant (coulissage vers le
+ * haut seulement : D1 > D2 > D3), parmi ses divisions autorisées et hors celles où il figure.
+ */
+export function substituteTargets(c: FcEntry[], e: FcEntry, allowed: string[]): string[] {
+  if (e.role !== "titular") return [];
+  const divisions: readonly string[] = FC_DIVISIONS;
+  const rank = divisions.indexOf(e.division);
+  return divisions.filter(
+    (d, i) => i < rank && allowed.includes(d) && canMoveTo(c, e.skater_id, d),
+  );
+}
+
+/** Ajoute le titulaire `e` comme remplaçant en `division` (sa place de titulaire est gardée). */
+export function addSubstitute(c: FcEntry[], e: FcEntry, division: string): FcEntry[] {
+  return addEntry(c, { ...e, division, role: "substitute" });
 }
 
 export function entryKey(e: FcEntry): string {

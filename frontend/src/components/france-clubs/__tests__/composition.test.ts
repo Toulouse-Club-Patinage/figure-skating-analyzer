@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { FcEntry, FcReferenceCell, FcSkater, FcSubstitutes, FcViolation } from "../../../api/client";
 import {
   addEntry,
+  addSubstitute,
+  substituteTargets,
   applySubstitutes,
   canMoveTo,
   effectivePayload,
@@ -228,5 +230,32 @@ describe("splitOutside", () => {
     const { available, excluded } = splitOutside(skaters, base());
     expect(available.map((s) => s.skater_id)).toEqual([4]);
     expect(excluded.map((s) => s.skater_id)).toEqual([5]);
+  });
+});
+
+
+describe("remplaçant dans une division supérieure", () => {
+  const d3: FcEntry = { skater_id: 3, division: "D3", age_category: "Novice", gender: "F", role: "titular" };
+  const all = ["D1", "D2", "D3"];
+
+  it("propose les seules divisions supérieures autorisées et libres", () => {
+    expect(substituteTargets([d3], d3, all)).toEqual(["D1", "D2"]);
+    expect(substituteTargets([d3], d3, ["D2", "D3"])).toEqual(["D2"]);
+    expect(substituteTargets([alice], alice, all)).toEqual([]); // rien au-dessus de D1
+  });
+
+  it("exclut une division où le patineur figure déjà", () => {
+    const c = [d3, { ...d3, division: "D2", role: "substitute" as const }];
+    expect(substituteTargets(c, d3, all)).toEqual(["D1"]);
+  });
+
+  it("un remplaçant n'ouvre pas d'autre place", () => {
+    const sub = { ...d3, role: "substitute" as const };
+    expect(substituteTargets([sub], sub, all)).toEqual([]);
+  });
+
+  it("ajoute une entrée remplaçante en gardant la place de titulaire", () => {
+    const out = addSubstitute([d3], d3, "D1");
+    expect(out).toEqual([d3, { ...d3, division: "D1", role: "substitute" }]);
   });
 });

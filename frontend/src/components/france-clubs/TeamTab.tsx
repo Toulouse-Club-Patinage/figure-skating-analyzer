@@ -13,6 +13,7 @@ import {
 } from "../../api/client";
 import {
   addEntry,
+  addSubstitute,
   applySubstitutes,
   canMoveTo,
   effectivePayload,
@@ -23,6 +24,7 @@ import {
   setRole,
   setUpgraded,
   splitOutside,
+  substituteTargets,
   upgradeTarget,
   violationsFor,
 } from "./composition";
@@ -99,6 +101,7 @@ interface CardProps {
   onChange: (next: FcEntry[] | ((c: FcEntry[]) => FcEntry[])) => void;
   onMove: (to: string) => void;
   canMoveTo: (to: string) => boolean;
+  composition: FcEntry[];
 }
 
 function EntryCard({
@@ -116,10 +119,18 @@ function EntryCard({
   onChange,
   onMove,
   canMoveTo,
+  composition,
 }: CardProps) {
   const bad = violations.some((v) => v.severity === "error");
   const warn = !bad && violations.length > 0;
   const isSub = entry.role === "substitute";
+  // Place de titulaire dans une autre division, lue dans la composition en cours
+  // (proposition automatique ou ajout manuel).
+  const titularElsewhere = isSub
+    ? composition.find(
+        (x) => x.skater_id === entry.skater_id && x.role === "titular" && x.division !== entry.division,
+      )
+    : undefined;
   const natural = skater?.age_category ?? null;
   const upgraded = natural != null && natural !== entry.age_category;
   const target = upgradeTarget(natural);
@@ -182,12 +193,12 @@ function EntryCard({
           <small className="block text-[10.5px] text-on-surface-variant truncate">{subtitle}</small>
         </span>
         {isSub ? (
-          proposal?.titular_elsewhere ? (
+          titularElsewhere ? (
             <span
               className="text-[11px] text-on-surface-variant whitespace-nowrap"
-              title={`Coulissage : titulaire en ${proposal.titular_elsewhere}`}
+              title={`Coulissage : titulaire en ${titularElsewhere.division} ${titularElsewhere.age_category} ${titularElsewhere.gender}`}
             >
-              {proposal.titular_elsewhere.split(" ")[0]} ↔
+              {titularElsewhere.division} ↔
             </span>
           ) : (
             <span />
@@ -236,6 +247,17 @@ function EntryCard({
               >
                 {isSub ? "Passer titulaire" : "Passer remplaçant·e"}
               </button>
+              {substituteTargets(composition, entry, skater?.allowed_divisions ?? []).map((d) => (
+                <button
+                  key={`sub-${d}`}
+                  type="button"
+                  className={chip}
+                  title={`Reste titulaire en ${entry.division} et devient remplaçant·e en ${d}`}
+                  onClick={() => onChange((c) => addSubstitute(c, entry, d))}
+                >
+                  + remplaçant·e {d}
+                </button>
+              ))}
               {FC_DIVISIONS.filter((d) => d !== entry.division).map((d) => (
                 <button
                   key={d}
@@ -613,6 +635,7 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
                 onChange={change}
                 onMove={(to) => move(e.skater_id, e.division, to)}
                 canMoveTo={(to) => canMoveTo(composition, e.skater_id, to)}
+                composition={composition}
               />
             );
           };
