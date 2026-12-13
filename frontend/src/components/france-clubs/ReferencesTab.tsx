@@ -13,6 +13,7 @@ import {
   visibleCells,
   warningText,
 } from "./referenceModes";
+import SeasonRulesPanel from "./SeasonRulesPanel";
 
 interface Props {
   season: string;
@@ -99,7 +100,7 @@ function ReferenceCellView({
   );
 }
 
-export default function ReferencesTab({ season, canWrite }: Props) {
+function ReferencesTable({ season, canWrite }: Props) {
   const qc = useQueryClient();
   const { data, isLoading, error } = useQuery({
     queryKey: ["fc-references", season],
@@ -197,6 +198,15 @@ export default function ReferencesTab({ season, canWrite }: Props) {
         <span>⚠ moins de {data.threshold} scores</span>
         {!canWrite && <span>Lecture seule</span>}
       </div>
+    </div>
+  );
+}
+
+export default function ReferencesTab({ season, canWrite }: Props) {
+  return (
+    <div className="space-y-4">
+      <SeasonRulesPanel season={season} canWrite={canWrite} />
+      <ReferencesTable season={season} canWrite={canWrite} />
     </div>
   );
 }
