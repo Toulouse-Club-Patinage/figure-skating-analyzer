@@ -1,5 +1,6 @@
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "./AuthContext";
+import { loginPath } from "./safeNext";
 
 interface Props {
   children: React.ReactNode;
@@ -8,6 +9,7 @@ interface Props {
 
 export function ProtectedRoute({ children, requiredRole }: Props) {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -20,7 +22,8 @@ export function ProtectedRoute({ children, requiredRole }: Props) {
   }
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    // Après connexion, retour à la page demandée (lien partagé vers un scénario, par exemple).
+    return <Navigate to={loginPath(location.pathname, location.search)} replace />;
   }
 
   if (requiredRole && user.role !== requiredRole) {

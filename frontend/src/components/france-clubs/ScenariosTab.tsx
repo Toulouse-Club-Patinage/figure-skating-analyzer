@@ -3,7 +3,8 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { api, type FcScenario, type FcScenarioSummary } from "../../api/client";
 import { FC_DIVISIONS, formatScore } from "./referenceModes";
 import { diffScenarios } from "./scenarioDiff";
-import type { FcWorkspace } from "./workspace";
+import { scenarioUrl } from "./scenarioLink";
+import { applyScenario, type FcWorkspace } from "./workspace";
 
 const chip =
   "text-[11px] font-semibold px-2 py-0.5 rounded-md bg-surface-container-high text-on-surface-variant hover:text-on-surface disabled:opacity-50";
@@ -89,18 +90,24 @@ export default function ScenariosTab({ workspace }: { workspace: FcWorkspace }) 
     if (id != null) qc.invalidateQueries({ queryKey: ["fc-scenario", season, id] });
   };
 
+  const [copied, setCopied] = useState<number | null>(null);
+  const copyLink = async (id: number) => {
+    const url = scenarioUrl(window.location.origin, season, id);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(id);
+      window.setTimeout(() => setCopied((c) => (c === id ? null : c)), 2000);
+    } catch {
+      // Presse-papiers indisponible (contexte non sécurisé) : lien affiché à copier.
+      window.prompt("Lien du scénario :", url);
+    }
+  };
+
   const open = useMutation({
     mutationFn: (v: { season: string; id: number }) => api.franceClubs.scenarios.get(v.season, v.id),
     onSuccess: (scenario, v) => {
       if (v.season !== seasonRef.current) return;
-      const composition = scenario.payload.composition ?? [];
-      workspace.setComposition(composition);
-      workspace.setSaved(composition);
-      // Les réglages à envoyer sont recalculés par l'onglet Équipe (réglages partagés courants).
-      workspace.setScenario(scenario.payload);
-      workspace.setProposals(null);
-      workspace.setDirty(false);
-      workspace.openTab("team");
+      applyScenario(workspace, scenario.payload);
     },
   });
   const rename = useMutation({
@@ -255,6 +262,14 @@ export default function ScenariosTab({ workspace }: { workspace: FcWorkspace }) 
                     <div className="flex flex-wrap justify-end gap-1">
                       <button type="button" className={chip} disabled={open.isPending} onClick={() => onOpen(s)}>
                         Ouvrir
+                      </button>
+                      <button
+                        type="button"
+                        className={chip}
+                        title="Lien vers ce scénario (connexion requise, mêmes droits)"
+                        onClick={() => copyLink(s.id)}
+                      >
+                        {copied === s.id ? "Lien copié ✓" : "Copier le lien"}
                       </button>
                       {canWrite && (
                         <>

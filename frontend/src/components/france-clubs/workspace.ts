@@ -41,3 +41,18 @@ export const UNSAVED_TITLE = "Modifications non enregistrées";
 export const UNSAVED_MESSAGE =
   "La composition en cours n'est pas enregistrée. Abandonner les modifications ?";
 export const UNSAVED_CONFIRM = "Abandonner les modifications";
+
+/** Ouvre un scénario dans l'onglet Équipe (bouton « Ouvrir » ou lien partagé). */
+export function applyScenario(
+  w: Pick<FcWorkspace, "setComposition" | "setSaved" | "setScenario" | "setProposals" | "setDirty" | "openTab">,
+  payload: FcScenarioPayload,
+): void {
+  const composition = payload.composition ?? [];
+  w.setComposition(composition);
+  w.setSaved(composition);
+  // Les réglages à envoyer sont recalculés par l'onglet Équipe (réglages partagés courants).
+  w.setScenario(payload);
+  w.setProposals(null);
+  w.setDirty(false);
+  w.openTab("team");
+}

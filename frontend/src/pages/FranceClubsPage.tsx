@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api, type FcEntry, type FcScenarioPayload, type FcSubstitutes } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
@@ -7,7 +8,9 @@ import { useConfirmDialog } from "../components/ConfirmDialog";
 import ReferencesTab from "../components/france-clubs/ReferencesTab";
 import ScenariosTab from "../components/france-clubs/ScenariosTab";
 import TeamTab from "../components/france-clubs/TeamTab";
+import { parseScenarioLink } from "../components/france-clubs/scenarioLink";
 import {
+  applyScenario,
   UNSAVED_CONFIRM,
   UNSAVED_MESSAGE,
   UNSAVED_TITLE,
@@ -36,7 +39,13 @@ export default function FranceClubsPage() {
     queryFn: api.competitions.seasons,
   });
 
-  const [selectedSeason, setSelectedSeason] = useState<string | null>(null);
+  // Lien partagé : ?saison=…&scenario=… (lu une fois à l'arrivée).
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [link] = useState(() => parseScenarioLink(searchParams));
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const linkHandled = useRef(false);
+
+  const [selectedSeason, setSelectedSeason] = useState<string | null>(link.season);
   const season = selectedSeason ?? config?.current_season ?? null;
   const [tab, setTab] = useState<FcTab>("references");
 
@@ -56,6 +65,22 @@ export default function FranceClubsPage() {
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirty]);
+
+  // Ouverture du scénario désigné par le lien, une seule fois, puis nettoyage de l'URL.
+  useEffect(() => {
+    if (link.scenarioId == null || !season || linkHandled.current) return;
+    linkHandled.current = true;
+    api.franceClubs.scenarios
+      .get(season, link.scenarioId)
+      .then((sc) =>
+        applyScenario(
+          { setComposition, setSaved, setScenario, setProposals, setDirty, openTab: setTab },
+          sc.payload,
+        ),
+      )
+      .catch(() => setLinkError("Scénario introuvable : il a peut-être été supprimé."))
+      .finally(() => setSearchParams({}, { replace: true }));
+  }, [season, link.scenarioId, setSearchParams]);
 
   const { ask, dialog } = useConfirmDialog();
   const confirmUnsaved = () =>
@@ -145,6 +170,7 @@ export default function FranceClubsPage() {
         </label>
       </div>
 
+      {linkError && <p className="text-xs text-error">{linkError}</p>}
       {!config ? (
         <p className="text-sm text-on-surface-variant">Chargement…</p>
       ) : !workspace ? (
