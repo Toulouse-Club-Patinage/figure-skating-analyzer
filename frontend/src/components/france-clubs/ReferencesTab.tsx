@@ -106,11 +106,15 @@ export default function ReferencesTab({ season, canWrite }: Props) {
 
   const save = useMutation({
     mutationFn: (modes: FcReferenceModes) => api.franceClubs.setReferenceModes(season, modes),
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: ["fc-references", season] });
-      // Les bornes des curseurs dépendent des références effectives.
-      qc.invalidateQueries({ queryKey: ["fc-skaters", season] });
-    },
+    // Attendre le rechargement avant de réactiver les bascules : la carte complète
+    // suivante est construite à partir de cases à jour (sinon un clic rapide
+    // renverrait un mode périmé et annulerait la bascule précédente).
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["fc-references", season] }),
+        // Les bornes des curseurs dépendent des références effectives.
+        qc.invalidateQueries({ queryKey: ["fc-skaters", season] }),
+      ]),
   });
 
   if (isLoading) {
