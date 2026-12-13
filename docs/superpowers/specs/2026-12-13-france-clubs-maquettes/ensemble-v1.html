@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<style>
+  .wrap{font-family:var(--font-sans);color:var(--foreground);display:flex;flex-direction:column;gap:28px}
+  h2{font-size:15px;margin:0 0 4px;font-weight:700}
+  .note{color:var(--muted-foreground);font-size:12.5px;margin:0 0 10px}
+  .screen{background:#f7f9fb;color:#191c1e;border-radius:var(--radius);padding:18px;box-shadow:var(--shadow-sm)}
+  .tabs{display:flex;gap:18px;font-size:13px;margin-bottom:12px}
+  .tabs span{padding-bottom:5px;color:#5b6670}
+  .tabs .on{color:#2e6385;border-bottom:2px solid #2e6385;font-weight:600}
+  .sub{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+  .sub span{font-size:12px;padding:4px 10px;border-radius:99px;background:#e6ebef;color:#40484f}
+  .sub .on{background:#2e6385;color:#fff}
+  .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:12px}
+  .btn{background:#2e6385;color:#fff;border-radius:6px;padding:5px 10px;font-size:12px}
+  .btn2{background:#e6ebef;color:#191c1e;border-radius:6px;padding:5px 10px;font-size:12px}
+  .sel{background:#fff;border-radius:6px;padding:4px 8px;box-shadow:inset 0 0 0 1px #d5dbe0}
+  table{border-collapse:collapse;width:100%;font-size:12px}
+  th{font-weight:600;text-align:left;color:#5b6670;padding:6px;background:#eef2f5}
+  td{padding:6px;border-top:1px solid #e6ebef}
+  .m{font-family:var(--font-mono);text-align:right}
+  .tag{font-size:10.5px;padding:2px 6px;border-radius:4px;white-space:nowrap}
+  .calc{background:#dcefe2;color:#1f5d34}.rec{background:#fbeccc;color:#7a5200}.ovr{background:#dbe7f3;color:#2e6385}
+  .warn{background:#fde2e0;color:#ba1a1a}
+  .inp{display:inline-block;min-width:44px;background:#fff;border-radius:4px;padding:2px 5px;box-shadow:inset 0 0 0 1px #d5dbe0;font-family:var(--font-mono);text-align:right;color:#9aa4ad}
+  .inp.set{color:#2e6385;box-shadow:inset 0 0 0 1px #2e6385}
+  .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+  .div{background:#fff;border-radius:8px;padding:12px}
+  .div h3{margin:0 0 8px;font-size:13px;display:flex;justify-content:space-between}
+  .sk{display:flex;justify-content:space-between;gap:6px;font-size:12px;padding:6px 8px;border-radius:6px;background:#f1f4f7;margin-bottom:5px;cursor:grab}
+  .sk small{color:#5b6670;display:block;font-size:10.5px}
+  .sk.bad{background:#fde2e0}
+  .subs{margin-top:8px;padding-top:8px;border-top:1px dashed #d5dbe0}
+  .lbl{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:#5b6670;margin:4px 0}
+  .alert{background:#fde2e0;color:#93000a;border-radius:8px;padding:10px 12px;font-size:12px;margin-top:12px}
+  .ok{background:#dcefe2;color:#1f5d34;border-radius:8px;padding:10px 12px;font-size:12px;margin-top:12px}
+  .total{font-family:var(--font-mono);font-size:20px;font-weight:700;color:#2e6385}
+  .kpis{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;margin-bottom:12px;font-size:12px;color:#5b6670}
+  .pill{font-size:11px;color:#5b6670}
+  .card{background:#fff;border-radius:8px;padding:12px;font-size:12px}
+</style></head><body>
+<div class="wrap">
+
+<!-- 1. Références -->
+<section>
+<h2>1. France Clubs › Références</h2>
+<p class="note">Nouvel onglet « France Clubs » à côté de « Saison » et « Compétition » dans l'espace Club. Une ligne par catégorie, une colonne par division. La valeur retenue vient du calcul (moyenne du libre) si n ≥ 8, sinon de la référence de la saison précédente. On peut saisir une valeur pour tester sans rien modifier d'autre.</p>
+<div class="screen">
+  <div class="tabs"><span>Saison</span><span>Compétition</span><span class="on">France Clubs</span></div>
+  <div class="sub"><span class="on">Références</span><span>Patineurs</span><span>Équipe</span><span>Scénarios</span></div>
+  <div class="bar"><span>Saison <span class="sel">2026-2027 ▾</span></span><span>Scores jusqu'au <span class="sel">31/12/2026</span></span><span>Seuil <span class="sel">n ≥ 8</span></span><span class="btn2">Réinitialiser les tests</span></div>
+  <table>
+    <tr><th>Catégorie</th><th class="m">D1</th><th class="m">D2</th><th class="m">D3</th></tr>
+    <tr><td>Minimes dames</td>
+      <td class="m">41,20 <span class="tag calc">calculé · n=46</span></td>
+      <td class="m">26,59 <span class="tag rec">2025-26 · n=5</span></td>
+      <td class="m">21,02 <span class="tag calc">calculé · n=31</span></td></tr>
+    <tr><td>Novices dames</td>
+      <td class="m">45,10 <span class="tag calc">n=38</span></td>
+      <td class="m"><span class="inp set">35,00</span> <span class="tag ovr">test</span> <span class="pill">(36,41)</span></td>
+      <td class="m">19,54 <span class="tag rec">2025-26 · n=2</span></td></tr>
+    <tr><td>Juniors dames</td>
+      <td class="m">61,73 <span class="tag calc">n=22</span></td>
+      <td class="m">37,65 <span class="tag rec">2025-26 · n=0</span></td>
+      <td class="m">19,28 <span class="tag rec">2025-26 · n=3</span></td></tr>
+    <tr><td>Seniors messieurs</td>
+      <td class="m">118,08 <span class="tag rec">2025-26 · n=4</span></td>
+      <td class="m">43,18 <span class="tag rec">n=1</span></td>
+      <td class="m">17,70 <span class="tag rec">n=0</span></td></tr>
+  </table>
+  <p class="note" style="margin-top:8px">Clic sur une case : détail (moyenne, médiane, compétitions prises en compte), plus un champ « valeur de test ».</p>
+</div>
+</section>
+
+<!-- 2. Patineurs -->
+<section>
+<h2>2. France Clubs › Patineurs</h2>
+<p class="note">Liste des patineurs du club pour la saison. Catégorie, sexe et filière viennent du French Ranking (par le rapprochement générique), le niveau précis (R1/R2/R3) des derniers scores. Le score estimé combine N-1 (pondéré fin de saison) et N selon la règle 50/50. Tout se surcharge à la main, avec un commentaire.</p>
+<div class="screen">
+  <div class="sub"><span>Références</span><span class="on">Patineurs</span><span>Équipe</span><span>Scénarios</span></div>
+  <div class="bar"><span class="sel">Tous les niveaux ▾</span><span class="sel">Inclus seulement ☑</span><span class="tag warn">2 patineurs non rapprochés du French Ranking</span></div>
+  <table>
+    <tr><th>Inclus</th><th>Patineur</th><th>Cat. FC</th><th>Niveau</th><th>Divisions</th><th class="m">N-1 pond.</th><th class="m">N moy.</th><th>Règle</th><th class="m">Estimé</th><th class="m">Surcharge</th></tr>
+    <tr><td>☑</td><td>Alice Martin</td><td>Novice F</td><td>National</td><td>D1</td><td class="m">48,30 <span class="pill">(4)</span></td><td class="m">52,10 <span class="pill">(2)</span></td><td><span class="tag calc">50/50</span></td><td class="m">50,20</td><td class="m"><span class="inp">—</span></td></tr>
+    <tr><td>☑</td><td>Chloé Bernard</td><td>Senior F</td><td>Fédéral</td><td>D1 · D2</td><td class="m">—</td><td class="m">—</td><td><span class="tag rec">aucun score</span></td><td class="m">—</td><td class="m"><span class="inp set">45,00</span> 💬</td></tr>
+    <tr><td>☑</td><td>Inès Petit</td><td>Minime F</td><td>R1</td><td>D1 · D2 · D3</td><td class="m">27,40 <span class="pill">(5)</span></td><td class="m">31,00 <span class="pill">(1)</span></td><td><span class="tag ovr">N seule</span> <span class="pill">(changement de niveau)</span></td><td class="m">31,00</td><td class="m"><span class="inp">—</span></td></tr>
+    <tr><td>☑</td><td>Léa Moreau</td><td>Benjamin F</td><td>R3 B</td><td>D2 · D3 <span class="pill">(+D1 ☐)</span></td><td class="m">17,90 <span class="pill">(3)</span></td><td class="m">—</td><td><span class="tag rec">N-1 seule</span></td><td class="m">17,90</td><td class="m"><span class="inp">—</span></td></tr>
+    <tr><td>☐</td><td>Tom Lefèvre <span class="tag warn">non rapproché</span></td><td><span class="sel">? ▾</span></td><td>R2</td><td>—</td><td class="m">22,10</td><td class="m">—</td><td>—</td><td class="m">—</td><td class="m"><span class="inp">—</span></td></tr>
+  </table>
+  <p class="note" style="margin-top:8px">Clic sur un patineur : les scores pris en compte, avec leur poids (mois depuis septembre), et la cause du choix de la règle.</p>
+</div>
+</section>
+
+<!-- 3. Équipe -->
+<section>
+<h2>3. France Clubs › Équipe (bac à sable)</h2>
+<p class="note">« Proposer l'équipe idéale » lance l'optimisation. On glisse ensuite les patineurs d'une division à l'autre ; un clic sur une carte permet de changer de catégorie (surclassement) ou de passer en remplaçant. Chaque modification est revalidée et les points sont recalculés aussitôt. Rien n'est sauvegardé tant qu'on n'enregistre pas le scénario.</p>
+<div class="screen">
+  <div class="sub"><span>Références</span><span>Patineurs</span><span class="on">Équipe</span><span>Scénarios</span></div>
+  <div class="bar"><span class="btn">✦ Proposer l'équipe idéale</span><span class="btn2">Proposer les remplaçants</span><span class="btn2">Enregistrer le scénario…</span><span class="sel">Partir de : Optimum ▾</span></div>
+  <div class="kpis"><span><span class="total">184,92</span> pts</span><span>Optimum : 187,70 (−2,78)</span><span>D1 72,4 · 6 pat.</span><span>D2 61,9 · 6 pat.</span><span>D3 50,6 · 6 pat.</span><span>Titulaires 18/18</span></div>
+  <div class="grid3">
+    <div class="div"><h3>D1 <span class="m">72,40</span></h3>
+      <div class="sk"><span>Alice Martin<small>Novice F · National</small></span><span class="m">11,13</span></div>
+      <div class="sk"><span>Chloé Bernard<small>Senior F · Fédéral · surcharge</small></span><span class="m">5,41</span></div>
+      <div class="sk bad"><span>Léa Moreau<small>Benjamin F · R3 B ⚠</small></span><span class="m">6,88</span></div>
+      <div class="lbl">… 3 autres</div>
+      <div class="subs"><div class="lbl">Remplaçants (2/6)</div>
+        <div class="sk"><span>Emma Roux<small>engagée Novice F · couvre Alice (9,8)</small></span><span class="pill">D2 ↔</span></div>
+      </div></div>
+    <div class="div"><h3>D2 <span class="m">61,90</span></h3>
+      <div class="sk"><span>Inès Petit<small>Minime F · R1 → surclassée Novice</small></span><span class="m">8,86</span></div>
+      <div class="sk"><span>Emma Roux<small>Novice F · Fédéral</small></span><span class="m">10,41</span></div>
+      <div class="lbl">… 4 autres</div>
+      <div class="subs"><div class="lbl">Remplaçants (3/6)</div>
+        <div class="sk"><span>Jade Simon<small>engagée Minime F · couvre Inès (8,1)</small></span><span></span></div></div></div>
+    <div class="div"><h3>D3 <span class="m">50,62</span></h3>
+      <div class="lbl">6 titulaires…</div>
+      <div class="subs"><div class="lbl">Remplaçants (4/6)</div></div></div>
+  </div>
+  <div class="alert"><b>2 non-conformités</b><br>
+    • D1 · Léa Moreau : les R3 ne sont pas alignés en D1 (règle du club, désactivable ou exception par patineur).<br>
+    • D2 · Novice F : 3 titulaires, 2 maximum par catégorie (Book 4-D-1).</div>
+  <p class="note" style="margin-top:8px">Rappel affiché sous les remplaçants : changement de division ou de catégorie possible jusqu'à la parution des horaires prévisionnels, puis seulement dans la même catégorie jusqu'à 48 h avant (Book 4-D-1). ↔ = coulissage : la titulaire de D2 peut monter en D1, et sa place en D2 est reprise par Jade Simon.</p>
+</div>
+</section>
+
+<!-- 4. Scénarios -->
+<section>
+<h2>4. France Clubs › Scénarios</h2>
+<p class="note">Un scénario = une composition + des références de test + des scores de test. On en compare deux côte à côte.</p>
+<div class="screen">
+  <div class="sub"><span>Références</span><span>Patineurs</span><span>Équipe</span><span class="on">Scénarios</span></div>
+  <table>
+    <tr><th></th><th>Scénario</th><th>Auteur</th><th class="m">Total</th><th class="m">D1</th><th class="m">D2</th><th class="m">D3</th><th>État</th></tr>
+    <tr><td>☑</td><td>Optimum (calculé)</td><td>—</td><td class="m">187,70</td><td class="m">74,1</td><td class="m">62,3</td><td class="m">51,3</td><td><span class="tag calc">conforme</span></td></tr>
+    <tr><td>☑</td><td>Léa en D2, refs D2 Novice à 35</td><td>coach</td><td class="m">184,92</td><td class="m">72,4</td><td class="m">61,9</td><td class="m">50,6</td><td><span class="tag warn">2 erreurs</span></td></tr>
+    <tr><td>☐</td><td>Sans Chloé (blessée)</td><td>admin</td><td class="m">179,05</td><td class="m">66,8</td><td class="m">61,0</td><td class="m">51,3</td><td><span class="tag calc">conforme</span></td></tr>
+  </table>
+  <div class="grid3" style="margin-top:12px">
+    <div class="card"><b>Différences (2 cochés)</b><br>D1 : Léa Moreau entre (+6,88), Margot Blanc sort (−8,10)<br>D2 Novice F : référence 36,41 → 35,00 (+0,4 pts)<br>Chloé Bernard : score 45,00 (surcharge)</div>
+  </div>
+</div>
+</section>
+
+<!-- 5. Fiche patineur -->
+<section>
+<h2>5. Fiche patineur (rapprochement French Ranking, générique)</h2>
+<p class="note">Le lien patineur ↔ French Ranking est un service à part, réutilisable partout. Les cas évidents se lient automatiquement ; les cas ambigus passent par une validation de l'administrateur. La date de naissance n'est jamais affichée : seulement la catégorie qu'on en déduit.</p>
+<div class="screen">
+  <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:12px">
+    <b style="font-size:15px">Inès Petit</b>
+    <span class="tag calc">French Ranking ✓ licence 123456</span>
+    <span class="tag ovr">Filière Régionale</span>
+    <span class="tag ovr">Minime (FC 2026-27)</span>
+    <span class="pill">Classée au French Ranking ✓ (condition France Clubs)</span>
+  </div>
+  <div class="card" style="margin-top:10px">Réglages › French Ranking : <b>3 rapprochements à valider</b> — « Tom LEFEVRE » ↔ « Tom LEFÈVRE-DURAND (TOUCP) » [Lier] [Ignorer]</div>
+</div>
+</section>
+
+</div></body></html>

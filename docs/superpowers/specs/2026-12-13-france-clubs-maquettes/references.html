@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<style>
+  .wrap{font-family:var(--font-sans,Inter,system-ui,sans-serif);color:var(--foreground,#191c1e)}
+  h2{font-size:15px;margin:0 0 4px;font-weight:700}
+  .note{color:var(--muted-foreground,#5b6670);font-size:12.5px;margin:0 0 10px}
+  .screen{background:#f7f9fb;color:#191c1e;border-radius:var(--radius,10px);padding:18px}
+  .sub{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+  .sub span{font-size:12px;padding:4px 10px;border-radius:99px;background:#e6ebef;color:#40484f}
+  .sub .on{background:#2e6385;color:#fff}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:12px}
+  .sel{background:#fff;border-radius:6px;padding:4px 8px;box-shadow:inset 0 0 0 1px #d5dbe0}
+  .btn2{background:#e6ebef;border-radius:6px;padding:4px 10px;cursor:pointer}
+  table{border-collapse:collapse;width:100%;font-size:12px}
+  th{font-weight:600;text-align:left;color:#5b6670;padding:6px 8px;background:#eef2f5}
+  td{padding:7px 8px;border-top:1px solid #e6ebef}
+  .cell{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+  .v{font-family:var(--font-mono,ui-monospace,monospace);font-weight:600;width:52px;text-align:right}
+  .v.auto{color:#2e6385}
+  .lab{font-size:10px;color:#5b6670;width:62px}
+  .lab.auto{color:#2e6385}
+  .w{width:16px;text-align:center;cursor:help}
+  .tg{position:relative;width:28px;height:16px;border-radius:99px;background:#c9d1d8;cursor:pointer;flex:none;transition:.15s}
+  .tg::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:.15s}
+  .tg.on{background:#2e6385}.tg.on::after{left:14px}
+  .tg.off{opacity:.35;cursor:not-allowed}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:#5b6670;margin-top:10px}
+</style></head><body>
+<div class="wrap">
+<h2>France Clubs › Références (v3 — CSNPA / calcul)</h2>
+<p class="note">Par défaut, chaque case reprend la référence publiée par la CSNPA. La bascule la remplace par la moyenne du libre calculée sur la saison. ⚠ = trop peu de scores pour que ce calcul soit fiable. Bascule grisée = aucun score. Essayez les bascules.</p>
+<div class="screen">
+  <div class="sub"><span class="on">Références</span><span>Patineurs</span><span>Équipe</span><span>Scénarios</span></div>
+  <div class="bar"><span>Saison <span class="sel">2026-2027 ▾</span></span><span>Scores jusqu'au <span class="sel">31/12/2026</span></span><span class="btn2" id="all">Tout en auto (cases fiables)</span><span class="btn2" id="none">Tout en CSNPA</span></div>
+  <table id="t"><tr><th>Catégorie</th><th style="text-align:right">D1</th><th style="text-align:right">D2</th><th style="text-align:right">D3</th></tr></table>
+  <div class="legend"><span>■ gris : référence publiée par la CSNPA</span><span style="color:#2e6385">■ bleu : calcul auto de la saison</span><span>⚠ moins de 8 scores</span></div>
+</div>
+</div>
+<script>
+// [catégorie, [param, auto, n] x3]
+const R=[
+ ["Minimes dames",[[40.03,41.20,46],[26.59,28.10,5],[20.10,21.02,31]]],
+ ["Novices dames",[[44.39,45.10,38],[36.41,null,0],[19.54,22.40,2]]],
+ ["Juniors dames",[[60.07,61.73,22],[37.65,null,0],[19.28,20.10,3]]],
+ ["Seniors messieurs",[[118.08,104.50,4],[43.18,41.00,1],[17.70,null,0]]]];
+const f=v=>v.toFixed(2).replace('.',',');
+const t=document.getElementById('t'),cells=[];
+R.forEach(([cat,divs])=>{
+  const tr=document.createElement('tr');tr.innerHTML=`<td>${cat}</td>`;
+  divs.forEach(([p,a,n])=>{
+    const td=document.createElement('td');
+    const warn=n>0&&n<8;
+    td.innerHTML=`<div class="cell"><span class="w" ${warn?`title="Calcul peu fiable : seulement ${n} score${n>1?'s':''} de libre dans cette catégorie depuis septembre (8 minimum conseillés)."`:''}>${warn?'⚠️':''}</span><span class="v">${f(p)}</span><span class="lab">CSNPA</span><span class="tg ${n===0?'off':''}" title="${n===0?'Aucun score cette saison : calcul impossible':'Basculer sur le calcul auto ('+(a!=null?f(a):'')+', '+n+' scores)'}"></span></div>`;
+    const tg=td.querySelector('.tg'),v=td.querySelector('.v'),lab=td.querySelector('.lab');
+    const set=on=>{if(n===0)return;tg.classList.toggle('on',on);v.classList.toggle('auto',on);lab.classList.toggle('auto',on);v.textContent=f(on?a:p);lab.textContent=on?`auto · n=${n}`:'CSNPA';};
+    tg.onclick=()=>set(!tg.classList.contains('on'));
+    cells.push({set,ok:n>=8});tr.appendChild(td);
+  });
+  t.appendChild(tr);
+});
+document.getElementById('all').onclick=()=>cells.forEach(c=>c.set(c.ok));
+document.getElementById('none').onclick=()=>cells.forEach(c=>c.set(false));
+</script>
+</body></html>

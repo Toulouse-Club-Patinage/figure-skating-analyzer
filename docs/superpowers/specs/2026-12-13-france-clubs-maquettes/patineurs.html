@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<style>
+  .wrap{font-family:var(--font-sans,Inter,system-ui,sans-serif);color:var(--foreground,#191c1e)}
+  h2{font-size:15px;margin:0 0 4px;font-weight:700}
+  .note{color:var(--muted-foreground,#5b6670);font-size:12.5px;margin:0 0 10px}
+  .screen{background:#f7f9fb;color:#191c1e;border-radius:var(--radius,10px);padding:18px}
+  .sub{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+  .sub span{font-size:12px;padding:4px 10px;border-radius:99px;background:#e6ebef;color:#40484f}
+  .sub .on{background:#2e6385;color:#fff}
+  .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:12px}
+  .sel{background:#fff;border-radius:6px;padding:4px 8px;box-shadow:inset 0 0 0 1px #d5dbe0}
+  table{border-collapse:collapse;width:100%;font-size:12px}
+  th{font-weight:600;text-align:left;color:#5b6670;padding:6px 8px;background:#eef2f5}
+  td{padding:7px 8px;border-top:1px solid #e6ebef;vertical-align:middle}
+  .tag{font-size:10.5px;padding:2px 6px;border-radius:4px;white-space:nowrap}
+  .warn{background:#fde2e0;color:#ba1a1a}
+  .pill{font-size:11px;color:#5b6670}
+  .est{display:flex;align-items:center;gap:8px;min-width:260px}
+  .track{position:relative;flex:1}
+  .track input{width:100%;accent-color:#2e6385;margin:0}
+  .auto{position:absolute;top:-3px;width:2px;height:20px;background:#9aa4ad;pointer-events:none}
+  .val{font-family:var(--font-mono,ui-monospace,monospace);width:46px;text-align:right;font-weight:600}
+  .val.man{color:#2e6385}
+  .reset{border:none;background:#dbe7f3;color:#2e6385;border-radius:6px;width:24px;height:24px;cursor:pointer;font-size:14px;line-height:24px;padding:0;visibility:hidden}
+  .reset.show{visibility:visible}
+  .src{font-size:10.5px;color:#5b6670;width:92px}
+  .src.man{color:#2e6385;font-weight:600}
+</style></head><body>
+<div class="wrap">
+<h2>France Clubs › Patineurs (v2 — curseur)</h2>
+<p class="note">Une seule colonne « Score estimé ». Le curseur se place automatiquement sur le calcul (repère gris). L'entraîneur le déplace pour ajuster, et le bouton ↺ ramène au calcul automatique. Essayez de bouger un curseur.</p>
+<div class="screen">
+  <div class="sub"><span>Références</span><span class="on">Patineurs</span><span>Équipe</span><span>Scénarios</span></div>
+  <div class="bar"><span class="sel">Tous les niveaux ▾</span><span class="sel">Inclus seulement ☑</span><span class="tag warn">2 patineurs non rapprochés du French Ranking</span></div>
+  <table id="t">
+    <tr><th>Inclus</th><th>Patineur</th><th>Cat. FC</th><th>Niveau</th><th>Divisions</th><th>Score estimé (libre)</th></tr>
+  </table>
+  <p class="note" style="margin-top:10px">Survol du repère gris : « Calcul auto : 50,20 (moyenne 2026-27 et fin de saison 2025-26) ». Patineur sans aucun score : curseur vide, à placer à la main. Bornes du curseur : de 0 à 1,5 × la meilleure référence de ses divisions possibles.</p>
+</div>
+</div>
+<script>
+const rows=[
+ ["☑","Alice Martin","Novice F","National","D1",50.20,null,80],
+ ["☑","Chloé Bernard","Senior F","Fédéral","D1 · D2",null,45.00,120],
+ ["☑","Inès Petit","Minime F","R1","D1 · D2 · D3",31.00,null,60],
+ ["☑","Léa Moreau","Benjamin F","R3 B","D2 · D3 <span class='pill'>(+D1 ☐)</span>",17.90,null,40],
+ ["☐","Tom Lefèvre <span class='tag warn'>non rapproché</span>","<span class='sel'>? ▾</span>","R2","—",22.10,null,40]];
+const t=document.getElementById('t');
+const f=v=>v==null?'—':v.toFixed(2).replace('.',',');
+rows.forEach(([inc,n,c,l,d,auto,man,max])=>{
+  const tr=document.createElement('tr');
+  const cur=man??auto;
+  tr.innerHTML=`<td>${inc}</td><td>${n}</td><td>${c}</td><td>${l}</td><td>${d}</td>
+  <td><div class="est"><div class="track">${auto!=null?`<div class="auto" title="Calcul auto : ${f(auto)}" style="left:calc(${auto/max*100}% - 1px)"></div>`:''}
+  <input type="range" min="0" max="${max}" step="0.1" value="${cur??0}"></div>
+  <span class="val">${f(cur)}</span><span class="src">${man!=null?'ajusté':(auto!=null?'auto':'à saisir')}</span>
+  <button class="reset" title="Revenir au calcul automatique">↺</button></div></td>`;
+  t.appendChild(tr);
+  const inp=tr.querySelector('input'),val=tr.querySelector('.val'),src=tr.querySelector('.src'),btn=tr.querySelector('.reset');
+  const mark=m=>{val.classList.toggle('man',m);src.classList.toggle('man',m);btn.classList.toggle('show',m&&auto!=null);src.textContent=m?'ajusté':(auto!=null?'auto':'à saisir');};
+  mark(man!=null);
+  inp.oninput=()=>{val.textContent=f(+inp.value);mark(true);};
+  btn.onclick=()=>{inp.value=auto;val.textContent=f(auto);mark(false);};
+});
+</script>
+</body></html>
