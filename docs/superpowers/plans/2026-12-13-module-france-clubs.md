@@ -629,7 +629,7 @@ Tests vitest d'abord (FAIL → PASS) : déplacement conserve rôle, catégorie e
 - Chaque changement → `evaluate` (TanStack `useMutation`, dernier appel gagnant) ; en-tête : total, `optimum_total` et écart, points et effectif par division ; panneau des violations (erreurs puis avertissements, message tel quel).
 - Remplaçants : sous-titre « engagé·e <catégorie> · couvre <titulaire> (<pts>) », ↔ pour un coulissage.
 - Rappel fixe sous les remplaçants : « Changement de division ou de catégorie possible jusqu'à la parution des horaires prévisionnels, puis uniquement dans la même catégorie jusqu'à 48 h avant le premier jour (Book 4-D-1). »
-- Si `isDirty` : `beforeunload`, et confirmation maison au changement de sous-onglet, de saison et sur les liens de `ClubTabBar` (l'app utilise `BrowserRouter` : `useBlocker` n'est pas disponible).
+- Si `isDirty` : `beforeunload`, et confirmation maison au changement de saison et sur les liens de `ClubTabBar` (l'app utilise `BrowserRouter` : `useBlocker` n'est pas disponible). Pas de confirmation au changement de sous-onglet : la composition reste dans la page, rien n'est perdu (décision après revue). Les liens de la barre latérale ne sont pas protégés (seul `beforeunload` agit).
 - Reader : tout est consultable, glisser et enregistrer désactivés.
 
 - [ ] **Step 1:** Tests `composition.test.ts` → FAIL, implémenter `composition.ts` → PASS, puis `TeamTab` et `npm run build`. **Step 2:** Vérification manuelle : proposer, déplacer un patineur vers une division interdite → message d'erreur, revenir → conforme ; quitter avec modifications → alerte. **Step 3:** Commit `feat(france-clubs): bac à sable de l'équipe`.
