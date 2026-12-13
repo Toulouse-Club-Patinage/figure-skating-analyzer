@@ -75,7 +75,7 @@ function ReferenceCellView({
     ? "Aucun score cette saison : calcul impossible"
     : auto
       ? `Revenir à la référence CSNPA (${formatScore(cell.csnpa)})`
-      : `Basculer sur le calcul auto (${formatScore(cell.auto_mean)}, ${cell.auto_count} scores)`;
+      : `Basculer sur le calcul auto (${formatScore(cell.auto_mean)}, ${cell.auto_count} score${cell.auto_count > 1 ? "s" : ""})`;
   return (
     <div className="flex items-center justify-end gap-2">
       <span
