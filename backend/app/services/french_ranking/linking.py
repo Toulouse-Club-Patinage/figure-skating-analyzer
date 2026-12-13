@@ -33,34 +33,62 @@ class LinkReport:
     pending: int  # candidats en attente de validation après le passage
 
 
-class _Resolver:
-    """Même résultat que `account_request.resolve_skater`, mais patineurs et alias sont
-    chargés une seule fois par passage (sinon O(entrées × patineurs) requêtes : ~13 s
-    pour 400 entrées et 3000 patineurs, dans la requête publique de demande de compte)."""
+def club_names(settings: AppSettings) -> set[str]:
+    """Graphies foldées du club : nom, sigle et `french_ranking_club_names`."""
+    names = [settings.club_name, settings.club_short, *(settings.french_ranking_club_names or [])]
+    return {fold(n) for n in names if n}
 
-    def __init__(self, skaters: list[Skater], aliases: list[SkaterAlias]):
-        self._skaters = skaters
-        self._by_id = {s.id: s for s in skaters}
+
+async def club_skater_ids(session: AsyncSession, settings: AppSettings) -> set[int]:
+    """Patineurs du club : `Skater.club` ou au moins un `Score.club` égal (foldé) à une graphie."""
+    from app.models.score import Score
+
+    names = club_names(settings)
+    ids = {
+        sid
+        for sid, club in (await session.execute(select(Skater.id, Skater.club))).tuples()
+        if club and fold(club) in names
+    }
+    rows = await session.execute(
+        select(Score.skater_id, Score.club).where(Score.club.is_not(None)).distinct()
+    )
+    ids.update(sid for sid, club in rows.tuples() if fold(club) in names)
+    return ids
+
+
+class _Resolver:
+    """Résolution d'une entrée French Ranking parmi les patineurs DU CLUB.
+
+    Inspirée de `account_request.resolve_skater`, mais restreinte au club et plus stricte :
+    - `exact` : licence (tous patineurs : une licence prise n'est jamais réattribuée),
+      sinon nom foldé ou alias d'un patineur du club ;
+    - `ambiguous` : premier patineur du club SANS licence portant le même nom de famille
+      (le prénom seul ne rapproche pas : il inonderait la file) ;
+    - `absent` sinon.
+    Patineurs et alias sont chargés une seule fois par passage (la boucle naïve coûtait
+    ~13 s pour 400 entrées et 3000 patineurs, dans la requête publique de demande de compte).
+    """
+
+    def __init__(self, skaters: list[Skater], aliases: list[SkaterAlias], club_ids: set[int]):
         self._by_licence = {s.licence_number: s for s in skaters if s.licence_number}
+        club = [s for s in skaters if s.id in club_ids]
+        by_id = {s.id: s for s in club}
         self._by_name: dict[tuple[str, str], Skater] = {}
-        self._by_last: dict[str, Skater] = {}
-        self._by_first: dict[str, Skater] = {}
-        self._first_index: dict[int, int] = {}
-        for i, s in enumerate(skaters):
+        self._by_last: dict[str, list[Skater]] = {}
+        for s in club:
             first, last = fold(s.first_name), fold(s.last_name)
             self._by_name.setdefault((first, last), s)
-            self._by_last.setdefault(last, s)
-            self._by_first.setdefault(first, s)
-            self._first_index[s.id] = i
-        self._by_alias: dict[tuple[str, str], int] = {}
+            self._by_last.setdefault(last, []).append(s)
+        self._by_alias: dict[tuple[str, str], Skater] = {}
         for a in aliases:
-            self._by_alias.setdefault((fold(a.first_name), fold(a.last_name)), a.skater_id)
+            if a.skater_id in by_id:
+                self._by_alias.setdefault((fold(a.first_name), fold(a.last_name)), by_id[a.skater_id])
 
     @classmethod
-    async def load(cls, session: AsyncSession) -> "_Resolver":
-        skaters = list((await session.execute(select(Skater))).scalars().all())
+    async def load(cls, session: AsyncSession, settings: AppSettings) -> "_Resolver":
+        skaters = list((await session.execute(select(Skater).order_by(Skater.id))).scalars().all())
         aliases = list((await session.execute(select(SkaterAlias))).scalars().all())
-        return cls(skaters, aliases)
+        return cls(skaters, aliases, await club_skater_ids(session, settings))
 
     def set_licence(self, skater: Skater, licence: str) -> None:
         skater.licence_number = licence
@@ -71,17 +99,28 @@ class _Resolver:
         if by_licence is not None:
             return by_licence, "exact"
         first, last = fold(entry.first_name), fold(entry.last_name)
-        by_name = self._by_name.get((first, last))
-        if by_name is not None:
-            return by_name, "exact"
-        alias_id = self._by_alias.get((first, last))
-        if alias_id is not None:
-            return self._by_id.get(alias_id), "exact"
-        # Approchant : premier patineur (ordre de la requête) de même nom OU même prénom.
-        options = [s for s in (self._by_last.get(last), self._by_first.get(first)) if s]
-        if options:
-            return min(options, key=lambda s: self._first_index[s.id]), "ambiguous"
+        found = self._by_name.get((first, last)) or self._by_alias.get((first, last))
+        if found is not None:
+            return found, "exact"
+        free = next((s for s in self._by_last.get(last, []) if s.licence_number is None), None)
+        if free is not None:
+            return free, "ambiguous"
         return None, "absent"
+
+
+async def _purge_stale_candidates(session: AsyncSession) -> None:
+    """Supprime les candidats `pending` devenus inacceptables : patineur déjà licencié,
+    ou licence désormais rattachée à un patineur."""
+    licensed = select(Skater.id).where(Skater.licence_number.is_not(None))
+    taken = select(Skater.licence_number).where(Skater.licence_number.is_not(None))
+    await session.execute(
+        delete(FrenchRankingLinkCandidate)
+        .where(FrenchRankingLinkCandidate.status == "pending")
+        .where(
+            FrenchRankingLinkCandidate.skater_id.in_(licensed)
+            | FrenchRankingLinkCandidate.licence_number.in_(taken)
+        )
+    )
 
 
 async def link_club_skaters(
@@ -94,7 +133,7 @@ async def link_club_skaters(
         if not is_club_member(entry, settings):
             continue
         if resolver is None:
-            resolver = await _Resolver.load(session)
+            resolver = await _Resolver.load(session, settings)
         skater, mode = resolver.resolve(entry)
         if skater is None:
             continue
@@ -104,9 +143,6 @@ async def link_club_skaters(
                 resolver.set_licence(skater, entry.licence_number)
                 linked += 1
         elif mode == "ambiguous":
-            # Un patineur déjà licencié est identifié : l'accepter violerait l'unicité.
-            if skater.licence_number is not None:
-                continue
             if known is None:
                 known = set(
                     (
@@ -130,6 +166,7 @@ async def link_club_skaters(
                 )
 
     await session.flush()
+    await _purge_stale_candidates(session)
     pending = (
         await session.execute(
             select(func.count())
@@ -168,9 +205,11 @@ async def accept_candidate(session: AsyncSession, candidate_id: int) -> Skater:
             f"La licence {licence} est déjà rattachée au patineur {owner.display_name}."
         )
     skater.licence_number = licence
+    # Plus rien à valider ni pour cette licence ni pour ce patineur.
     await session.execute(
         delete(FrenchRankingLinkCandidate).where(
-            FrenchRankingLinkCandidate.licence_number == licence
+            (FrenchRankingLinkCandidate.licence_number == licence)
+            | (FrenchRankingLinkCandidate.skater_id == skater.id)
         )
     )
     await session.flush()

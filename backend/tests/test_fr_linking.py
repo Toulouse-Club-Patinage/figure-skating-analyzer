@@ -52,7 +52,7 @@ async def _count_candidates(session, status: str | None = None) -> int:
 
 
 async def test_lien_exact(db_session):
-    skater = Skater(first_name="Zoe", last_name="Fictif")
+    skater = Skater(club="CEP", first_name="Zoe", last_name="Fictif")
     db_session.add(skater)
     await db_session.flush()
 
@@ -66,7 +66,7 @@ async def test_lien_exact(db_session):
 
 
 async def test_lien_exact_ne_remplace_pas_une_autre_licence(db_session):
-    skater = Skater(first_name="Zoé", last_name="FICTIF", licence_number="111111")
+    skater = Skater(club="CEP", first_name="Zoé", last_name="FICTIF", licence_number="111111")
     db_session.add(skater)
     await db_session.flush()
 
@@ -78,7 +78,7 @@ async def test_lien_exact_ne_remplace_pas_une_autre_licence(db_session):
 
 
 async def test_autre_club_ignore(db_session):
-    skater = Skater(first_name="Zoé", last_name="FICTIF")
+    skater = Skater(club="CEP", first_name="Zoé", last_name="FICTIF")
     db_session.add(skater)
     await db_session.flush()
 
@@ -92,7 +92,7 @@ async def test_autre_club_ignore(db_session):
 
 
 async def test_ambigu_cree_candidat(db_session):
-    skater = Skater(first_name="Zoélie", last_name="FICTIF")
+    skater = Skater(club="CEP", first_name="Zoélie", last_name="FICTIF")
     db_session.add(skater)
     await db_session.flush()
 
@@ -108,7 +108,7 @@ async def test_ambigu_cree_candidat(db_session):
 
 
 async def test_ambigu_sur_patineur_deja_licencie_ignore(db_session):
-    db_session.add(Skater(first_name="Paul", last_name="FICTIF", licence_number="222222"))
+    db_session.add(Skater(club="CEP", first_name="Paul", last_name="FICTIF", licence_number="222222"))
     await db_session.flush()
 
     report = await link_club_skaters(db_session, [_entry()], _settings())
@@ -118,7 +118,7 @@ async def test_ambigu_sur_patineur_deja_licencie_ignore(db_session):
 
 
 async def test_ignore_non_recree(db_session):
-    db_session.add(Skater(first_name="Zoélie", last_name="FICTIF"))
+    db_session.add(Skater(club="CEP", first_name="Zoélie", last_name="FICTIF"))
     await db_session.flush()
     await link_club_skaters(db_session, [_entry()], _settings())
     cand = (await db_session.execute(select(FrenchRankingLinkCandidate))).scalar_one()
@@ -132,7 +132,7 @@ async def test_ignore_non_recree(db_session):
 
 
 async def test_accept(db_session):
-    skater = Skater(first_name="Zoélie", last_name="FICTIF")
+    skater = Skater(club="CEP", first_name="Zoélie", last_name="FICTIF")
     db_session.add(skater)
     await db_session.flush()
     await link_club_skaters(db_session, [_entry()], _settings())
@@ -146,7 +146,7 @@ async def test_accept(db_session):
 
 
 async def test_accept_licence_deja_prise(db_session):
-    target = Skater(first_name="Zoélie", last_name="FICTIF")
+    target = Skater(club="CEP", first_name="Zoélie", last_name="FICTIF")
     db_session.add(target)
     await db_session.flush()
     await link_club_skaters(db_session, [_entry()], _settings())
@@ -241,8 +241,8 @@ async def test_routes_admin_seulement(client, coach_token):
 async def test_routes_admin(client, admin_token, db_session):
     headers = {"Authorization": f"Bearer {admin_token}"}
     db_session.add(_settings())
-    exact = Skater(first_name="Zoé", last_name="FICTIF")
-    approchant = Skater(first_name="Jean", last_name="AUTRE")
+    exact = Skater(club="CEP", first_name="Zoé", last_name="FICTIF")
+    approchant = Skater(club="CEP", first_name="Jean", last_name="AUTRE")
     db_session.add_all(
         [
             exact,
@@ -352,7 +352,7 @@ async def test_rafraichissement_lie_les_patineurs(db_session):
     from app.services.french_ranking.cache import ensure_fresh_cache
 
     db_session.add(_settings())
-    skater = Skater(first_name="Zoé", last_name="FICTIF")
+    skater = Skater(club="CEP", first_name="Zoé", last_name="FICTIF")
     db_session.add(skater)
     await db_session.commit()
     skater_id = skater.id
@@ -371,7 +371,7 @@ async def test_echec_liaison_n_empoisonne_pas_la_session(db_session, monkeypatch
     from app.services.french_ranking.cache import ensure_fresh_cache
 
     db_session.add(_settings())
-    skater = Skater(first_name="Zoé", last_name="FICTIF")
+    skater = Skater(club="CEP", first_name="Zoé", last_name="FICTIF")
     db_session.add(skater)
     await db_session.commit()
     skater_id = skater.id
@@ -395,40 +395,313 @@ async def test_echec_liaison_n_empoisonne_pas_la_session(db_session, monkeypatch
     assert count == 1
 
 
-async def test_resolveur_identique_a_resolve_skater(db_session):
-    """Le résolveur préchargé doit donner le même résultat que resolve_skater."""
-    from app.models.skater_alias import SkaterAlias
-    from app.services.account_request import resolve_skater
-    from app.services.french_ranking.linking import _Resolver
 
-    licencie = Skater(first_name="Lou", last_name="LICENCE", licence_number="900010")
+# --- Revue : périmètre du club, candidats périmés, fratries, fusion, orphelins -----
+
+
+async def _score_club(db_session, skater: Skater, club: str) -> None:
+    from app.models.competition import Competition
+    from app.models.score import Score
+
+    comp = Competition(name=f"Compétition fictive {skater.id}", url=f"http://exemple.fr/{skater.id}")
+    db_session.add(comp)
+    await db_session.flush()
+    db_session.add(
+        Score(competition_id=comp.id, skater_id=skater.id, segment="FS",
+              category="Novice Dames", total_score=40.0, club=club)
+    )
+    await db_session.flush()
+
+
+async def test_exact_hors_club_jamais_lie(db_session):
+    skater = Skater(club="AUTRE CLUB", first_name="Zoé", last_name="FICTIF")
+    db_session.add(skater)
+    await db_session.flush()
+
+    report = await link_club_skaters(db_session, [_entry()], _settings())
+
+    assert report == LinkReport(0, 0)
+    await db_session.refresh(skater)
+    assert skater.licence_number is None
+    assert await _count_candidates(db_session) == 0
+
+
+async def test_exact_sans_club_ni_score_jamais_lie(db_session):
+    skater = Skater(first_name="Zoé", last_name="FICTIF")
+    db_session.add(skater)
+    await db_session.flush()
+
+    assert await link_club_skaters(db_session, [_entry()], _settings()) == LinkReport(0, 0)
+    await db_session.refresh(skater)
+    assert skater.licence_number is None
+
+
+async def test_club_par_score_ou_graphie(db_session):
+    par_score = Skater(club="AUTRE CLUB", first_name="Zoé", last_name="FICTIF")
+    par_graphie = Skater(club="C.E. Patinage", first_name="Lina", last_name="FICTIVE")
+    db_session.add_all([par_score, par_graphie])
+    await db_session.flush()
+    await _score_club(db_session, par_score, "cep")
+    settings = _settings()
+    settings.french_ranking_club_names = ["C.E. PATINAGE"]
+
+    report = await link_club_skaters(
+        db_session,
+        [_entry(), _entry(licence_number="900003", first_name="Lina", last_name="FICTIVE")],
+        settings,
+    )
+
+    assert report.linked == 2
+    await db_session.refresh(par_score)
+    await db_session.refresh(par_graphie)
+    assert (par_score.licence_number, par_graphie.licence_number) == ("900001", "900003")
+
+
+async def test_pas_d_inondation_hors_club(db_session):
+    db_session.add(Skater(club="AUTRE CLUB", first_name="Zoé", last_name="DURAND"))
+    db_session.add(Skater(club="AUTRE CLUB", first_name="Lucas", last_name="FICTIF"))
+    await db_session.flush()
+
+    report = await link_club_skaters(db_session, [_entry()], _settings())
+
+    assert report.pending == 0
+    assert await _count_candidates(db_session) == 0
+
+
+async def test_prenom_seul_ne_rapproche_plus(db_session):
+    db_session.add(Skater(club="CEP", first_name="Zoé", last_name="DURAND"))
+    await db_session.flush()
+
+    report = await link_club_skaters(db_session, [_entry()], _settings())
+
+    assert report.pending == 0
+
+
+async def test_fratrie_premier_patineur_sans_licence(db_session):
+    paul = Skater(club="CEP", first_name="Paul", last_name="FICTIF", licence_number="222222")
+    jean = Skater(club="CEP", first_name="Jean", last_name="FICTIF")
+    db_session.add_all([paul, jean])
+    await db_session.flush()
+
+    report = await link_club_skaters(
+        db_session, [_entry(first_name="Jeanne")], _settings()
+    )
+
+    assert report.pending == 1
+    cand = (await db_session.execute(select(FrenchRankingLinkCandidate))).scalar_one()
+    assert cand.skater_id == jean.id
+
+
+async def test_accept_supprime_les_autres_candidats_du_patineur(db_session):
+    skater = Skater(club="CEP", first_name="Jean", last_name="FICTIF")
+    db_session.add(skater)
+    await db_session.flush()
     db_session.add_all(
         [
-            licencie,
-            Skater(first_name="Zoé", last_name="FICTIF"),
-            Skater(first_name="Jean", last_name="EXEMPLE"),
-            Skater(first_name="Marie", last_name="EXEMPLE"),
-            Skater(first_name="Marie", last_name="TEST"),
-            Skater(first_name="Ancien", last_name="NOM"),
+            FrenchRankingLinkCandidate(licence_number="900001", skater_id=skater.id, status="pending"),
+            FrenchRankingLinkCandidate(licence_number="900005", skater_id=skater.id, status="pending"),
         ]
     )
     await db_session.flush()
-    db_session.add(SkaterAlias(first_name="Alias", last_name="NOM", skater_id=licencie.id))
+    first = (
+        await db_session.execute(
+            select(FrenchRankingLinkCandidate).where(FrenchRankingLinkCandidate.licence_number == "900001")
+        )
+    ).scalar_one()
+
+    await accept_candidate(db_session, first.id)
+
+    assert await _count_candidates(db_session) == 0
+
+
+async def test_passage_purge_les_candidats_perimes(db_session):
+    lie = Skater(club="CEP", first_name="Lou", last_name="LIE", licence_number="900009")
+    libre = Skater(club="CEP", first_name="Jean", last_name="LIBRE")
+    db_session.add_all([lie, libre])
+    await db_session.flush()
+    db_session.add_all(
+        [
+            # le patineur a désormais une licence
+            FrenchRankingLinkCandidate(licence_number="900001", skater_id=lie.id, status="pending"),
+            # la licence appartient désormais à un autre patineur
+            FrenchRankingLinkCandidate(licence_number="900009", skater_id=libre.id, status="pending"),
+            # toujours valable
+            FrenchRankingLinkCandidate(licence_number="900007", skater_id=libre.id, status="pending"),
+        ]
+    )
     await db_session.flush()
 
-    cases = [
-        _entry(licence_number="900010", first_name="X", last_name="Y"),  # licence
-        _entry(first_name="zoe", last_name="Fictif"),  # nom foldé
-        _entry(first_name="Alias", last_name="Nom"),  # alias
-        _entry(first_name="Paul", last_name="EXEMPLE"),  # même nom
-        _entry(first_name="Marie", last_name="AUTRE"),  # même prénom
-        _entry(first_name="Personne", last_name="INCONNUE"),  # absent
-    ]
-    resolver = await _Resolver.load(db_session)
-    for entry in cases:
-        expected_skater, expected_mode = await resolve_skater(db_session, entry)
-        skater, mode = resolver.resolve(entry)
-        assert mode == expected_mode, entry
-        assert (skater.id if skater else None) == (
-            expected_skater.id if expected_skater else None
-        ), entry
+    report = await link_club_skaters(db_session, [], _settings())
+
+    assert report.pending == 1
+    rows = (await db_session.execute(select(FrenchRankingLinkCandidate))).scalars().all()
+    assert [(r.licence_number, r.skater_id) for r in rows] == [("900007", libre.id)]
+
+
+async def test_resolveur_prenom_et_nom_vers_deux_patineurs(db_session):
+    from app.services.french_ranking.linking import _Resolver
+
+    meme_prenom = Skater(club="CEP", first_name="Zoé", last_name="DURAND")
+    meme_nom = Skater(club="CEP", first_name="Paul", last_name="FICTIF")
+    db_session.add_all([meme_prenom, meme_nom])
+    await db_session.flush()
+
+    resolver = await _Resolver.load(db_session, _settings())
+    skater, mode = resolver.resolve(_entry())
+
+    assert (skater.id, mode) == (meme_nom.id, "ambiguous")
+
+
+async def test_resolveur_accents_et_casse(db_session):
+    from app.services.french_ranking.linking import _Resolver
+
+    skater = Skater(club="cep", first_name="ZOE", last_name="fictif")
+    db_session.add(skater)
+    await db_session.flush()
+
+    resolver = await _Resolver.load(db_session, _settings())
+    found, mode = resolver.resolve(_entry(first_name="Zoé", last_name="Fictif"))
+
+    assert (found.id, mode) == (skater.id, "exact")
+
+
+async def test_resolveur_alias(db_session):
+    from app.models.skater_alias import SkaterAlias
+    from app.services.french_ranking.linking import _Resolver
+
+    skater = Skater(club="CEP", first_name="Zoé", last_name="NOUVEAU")
+    db_session.add(skater)
+    await db_session.flush()
+    db_session.add(SkaterAlias(first_name="Zoé", last_name="FICTIF", skater_id=skater.id))
+    await db_session.flush()
+
+    resolver = await _Resolver.load(db_session, _settings())
+    found, mode = resolver.resolve(_entry())
+
+    assert (found.id, mode) == (skater.id, "exact")
+
+
+async def test_fusion_reporte_la_licence_et_garde_ignored(client, admin_token, db_session):
+    a = Skater(first_name="Zoé", last_name="CIBLE")
+    b = Skater(first_name="Zoé", last_name="SOURCE", licence_number="900001")
+    db_session.add_all([a, b])
+    await db_session.flush()
+    db_session.add_all(
+        [
+            FrenchRankingLinkCandidate(licence_number="900002", skater_id=b.id, status="ignored"),
+            FrenchRankingLinkCandidate(licence_number="900002", skater_id=a.id, status="pending"),
+        ]
+    )
+    await db_session.commit()
+    a_id, b_id = a.id, b.id
+
+    resp = await client.post(
+        "/api/skaters/merge",
+        json={"target_id": a_id, "source_ids": [b_id]},
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+
+    assert resp.status_code == 200, resp.text
+    db_session.expire_all()
+    assert (await db_session.get(Skater, a_id)).licence_number == "900001"
+    rows = (await db_session.execute(select(FrenchRankingLinkCandidate))).scalars().all()
+    assert [(r.licence_number, r.skater_id, r.status) for r in rows] == [("900002", a_id, "ignored")]
+
+
+async def test_fusion_ne_remplace_pas_la_licence_de_la_cible(client, admin_token, db_session):
+    a = Skater(first_name="Zoé", last_name="CIBLE", licence_number="900008")
+    b = Skater(first_name="Zoé", last_name="SOURCE", licence_number="900001")
+    db_session.add_all([a, b])
+    await db_session.commit()
+    a_id, b_id = a.id, b.id
+
+    resp = await client.post(
+        "/api/skaters/merge",
+        json={"target_id": a_id, "source_ids": [b_id]},
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+
+    assert resp.status_code == 200
+    db_session.expire_all()
+    assert (await db_session.get(Skater, a_id)).licence_number == "900008"
+
+
+async def test_approbation_licence_deja_prise(client, admin_token, db_session):
+    from app.models.account_request import AccountRequest
+    from app.models.user import User
+
+    db_session.add(_settings())
+    autre = Skater(first_name="Autre", last_name="PERSONNE", licence_number="900001")
+    choisi = Skater(first_name="Zoé", last_name="FICTIF")
+    db_session.add_all([autre, choisi])
+    await db_session.flush()
+    req = AccountRequest(
+        email="parent@exemple.fr", display_name="Parent FICTIF",
+        licence_numbers=["900001"], status="pending_admin",
+    )
+    db_session.add(req)
+    await db_session.commit()
+    choisi_id = choisi.id
+
+    resp = await client.post(
+        f"/api/admin/account-requests/{req.id}/approve",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={"skater_ids": [choisi_id]},
+    )
+
+    assert resp.status_code == 400
+    assert "déjà rattachée" in resp.json()["detail"]
+    db_session.expire_all()
+    assert (await db_session.get(Skater, choisi_id)).licence_number is None
+    assert (
+        await db_session.execute(select(User).where(User.email == "parent@exemple.fr"))
+    ).scalar_one_or_none() is None
+
+
+async def test_approbation_licence_au_patineur_correspondant(client, admin_token, db_session):
+    from app.models.account_request import AccountRequest
+
+    db_session.add(_settings())
+    frere = Skater(first_name="Paul", last_name="FICTIF")
+    soeur = Skater(first_name="Zoé", last_name="FICTIF")
+    db_session.add_all([frere, soeur, _cache_row()])  # licence 900001 = Zoé FICTIF
+    await db_session.flush()
+    req = AccountRequest(
+        email="parent@exemple.fr", display_name="Parent FICTIF",
+        licence_numbers=["900001"], status="pending_admin",
+    )
+    db_session.add(req)
+    await db_session.commit()
+    frere_id, soeur_id = frere.id, soeur.id
+
+    resp = await client.post(
+        f"/api/admin/account-requests/{req.id}/approve",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={"skater_ids": [frere_id, soeur_id]},
+    )
+
+    assert resp.status_code == 200, resp.text
+    db_session.expire_all()
+    assert (await db_session.get(Skater, frere_id)).licence_number is None
+    assert (await db_session.get(Skater, soeur_id)).licence_number == "900001"
+
+
+async def test_nettoyage_patineurs_sans_score_supprime_les_candidats(db_session, monkeypatch):
+    from sqlalchemy import text
+
+    import app.database as db_mod
+    from tests.conftest import _test_session_factory
+
+    sk = Skater(first_name="Orphelin", last_name="FICTIF")
+    db_session.add(sk)
+    await db_session.flush()
+    db_session.add(FrenchRankingLinkCandidate(licence_number="900001", skater_id=sk.id, status="pending"))
+    await db_session.commit()
+
+    monkeypatch.setattr(db_mod, "async_session_factory", _test_session_factory)
+    await db_mod._merge_pair_skaters()
+
+    db_session.expire_all()
+    assert (await db_session.execute(select(Skater))).scalars().all() == []
+    assert await _count_candidates(db_session) == 0
+    assert (await db_session.execute(text("PRAGMA foreign_key_check"))).all() == []

@@ -361,7 +361,10 @@ async def run_import(session: AsyncSession, competition_id: int, force: bool = F
     # Clean up orphaned skaters (no scores and no category results)
     orphan_stmt = _orphan_skater_query()
     orphans = (await session.execute(orphan_stmt)).scalars().all()
+    from app.database import _delete_french_ranking_candidates
+
     for orphan in orphans:
+        await _delete_french_ranking_candidates(session, orphan.id)
         await session.delete(orphan)
     if orphans:
         await session.commit()

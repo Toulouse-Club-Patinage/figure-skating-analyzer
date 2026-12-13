@@ -18,7 +18,7 @@ from app.models.french_ranking_link_candidate import FrenchRankingLinkCandidate
 from app.models.skater import Skater
 from app.models.user import User
 from app.models.user_skater import UserSkater
-from app.services.account_request import generate_temp_password
+from app.services.account_request import fold, generate_temp_password
 from app.services.email_service import get_smtp_config, send_email
 from app.services.french_ranking.cache_repository import fetch_entries
 from app.services.french_ranking.linking import (
@@ -181,6 +181,45 @@ async def archive_all_account_requests(request: Request, session: AsyncSession) 
     return {"archived": result.rowcount}
 
 
+async def _licence_assignments(
+    session: AsyncSession, skaters: list[Skater], licences: list[str]
+) -> dict[int, str]:
+    """Licence à renseigner pour chaque patineur choisi qui n'en a pas encore.
+
+    Un seul patineur et une seule licence : correspondance directe. Sinon, la licence
+    va au patineur dont le nom (foldé) est celui de l'entrée French Ranking ; sans
+    correspondance, rien n'est renseigné. ValueError si la licence appartient déjà à un
+    autre patineur.
+    """
+    if len(skaters) == 1 and len(licences) == 1:
+        pairs = [(skaters[0], licences[0])]
+    else:
+        entries = (
+            await session.execute(
+                select(FrenchRankingEntry).where(FrenchRankingEntry.licence_number.in_(licences))
+            )
+        ).scalars().all() if licences else []
+        by_name = {(fold(e.first_name), fold(e.last_name)): e.licence_number for e in entries}
+        pairs = [
+            (s, by_name[(fold(s.first_name), fold(s.last_name))])
+            for s in skaters
+            if (fold(s.first_name), fold(s.last_name)) in by_name
+        ]
+    result: dict[int, str] = {}
+    for skater, licence in pairs:
+        if skater.licence_number is not None:
+            continue
+        owner = (
+            await session.execute(select(Skater).where(Skater.licence_number == licence))
+        ).scalar_one_or_none()
+        if owner is not None and owner.id != skater.id:
+            raise ValueError(
+                f"La licence {licence} est déjà rattachée au patineur {owner.display_name}."
+            )
+        result[skater.id] = licence
+    return result
+
+
 @post("/account-requests/{request_id:int}/approve")
 async def approve_account_request(
     request_id: int, data: dict, request: Request, session: AsyncSession
@@ -204,6 +243,14 @@ async def approve_account_request(
             content={"detail": "Au moins un patineur doit être sélectionné."},
             status_code=400,
         )
+
+    chosen = [s for s in [await session.get(Skater, sid) for sid in skater_ids] if s]
+    try:
+        licence_by_skater = await _licence_assignments(
+            session, chosen, [l for l in (req.licence_numbers or []) if l]
+        )
+    except ValueError as exc:
+        return Response(content={"detail": str(exc)}, status_code=400)
 
     existing = (
         await session.execute(select(User).where(User.email == req.email))
@@ -242,8 +289,8 @@ async def approve_account_request(
         skater = await session.get(Skater, skater_id)
         if skater is None:
             continue
-        if skater.licence_number is None and req.licence_numbers:
-            skater.licence_number = req.licence_numbers[0]
+        if skater.id in licence_by_skater:
+            skater.licence_number = licence_by_skater[skater.id]
         already = (
             await session.execute(
                 select(UserSkater).where(

@@ -353,15 +353,23 @@ async def merge_skaters(request: Request, session: AsyncSession, data: dict) -> 
         )).scalars().all()
         for candidate in source_candidates:
             duplicate = (await session.execute(
-                select(FrenchRankingLinkCandidate.id).where(
+                select(FrenchRankingLinkCandidate).where(
                     FrenchRankingLinkCandidate.skater_id == target.id,
                     FrenchRankingLinkCandidate.licence_number == candidate.licence_number,
                 )
             )).scalar_one_or_none()
             if duplicate is not None:
+                if candidate.status == "ignored":
+                    duplicate.status = "ignored"  # un refus admin n'est jamais perdu
                 await session.delete(candidate)
             else:
                 candidate.skater_id = target.id
+        # Licence reportée sur la cible si elle n'en a pas (unicité : source d'abord).
+        if target.licence_number is None and source.licence_number:
+            licence = source.licence_number
+            source.licence_number = None
+            await session.flush()
+            target.licence_number = licence
         # --- fin French Ranking -------------------------------------------------
 
         # 3b. Reassign France Clubs skater settings (target's row wins on (season) conflict)
