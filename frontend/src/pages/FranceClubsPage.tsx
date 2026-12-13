@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, type FcEntry, type FcSettingsOverride, type FcSubstitutes } from "../api/client";
+import { api, type FcEntry, type FcScenarioPayload, type FcSubstitutes } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import ClubTabBar from "../components/ClubTabBar";
 import ReferencesTab from "../components/france-clubs/ReferencesTab";
@@ -36,7 +36,7 @@ export default function FranceClubsPage() {
 
   // Composition en cours, partagée entre Équipe et Scénarios.
   const [composition, setComposition] = useState<FcEntry[]>([]);
-  const [settings, setSettings] = useState<FcSettingsOverride>({});
+  const [scenario, setScenario] = useState<FcScenarioPayload | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState<FcEntry[]>([]);
   const [proposals, setProposals] = useState<FcSubstitutes | null>(null);
@@ -62,7 +62,7 @@ export default function FranceClubsPage() {
     if (next === season || !confirmLeave()) return;
     setSelectedSeason(next);
     setComposition([]);
-    setSettings({});
+    setScenario(null);
     setSaved([]);
     setProposals(null);
     setDirty(false);
@@ -78,8 +78,8 @@ export default function FranceClubsPage() {
         canWrite,
         composition,
         setComposition,
-        settings,
-        setSettings,
+        scenario,
+        setScenario,
         dirty,
         setDirty,
         saved,

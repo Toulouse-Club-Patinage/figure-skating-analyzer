@@ -4,6 +4,8 @@ import {
   api,
   type FcEntry,
   type FcEvaluateResult,
+  type FcScenarioPayload,
+  type FcSettingsOverride,
   type FcSkater,
   type FcSubstituteProposal,
   type FcViolation,
@@ -12,6 +14,7 @@ import {
   addEntry,
   allowedAges,
   applySubstitutes,
+  canMoveTo,
   effectivePayload,
   entryResult,
   isDirty,
@@ -23,7 +26,7 @@ import {
   violationsFor,
 } from "./composition";
 import { FC_DIVISIONS, formatScore } from "./referenceModes";
-import { DEFAULT_RULES } from "./scenarioDiff";
+import { DEFAULT_RULES, scenarioToSettings } from "./scenarioDiff";
 import { levelLabel } from "./sliderBounds";
 import { UNSAVED_MESSAGE, type FcWorkspace } from "./workspace";
 
@@ -64,6 +67,8 @@ interface CardProps {
   onToggleMenu: () => void;
   ages: string[];
   onChange: (next: FcEntry[] | ((c: FcEntry[]) => FcEntry[])) => void;
+  onMove: (to: string) => void;
+  canMoveTo: (to: string) => boolean;
 }
 
 function EntryCard({
@@ -78,6 +83,8 @@ function EntryCard({
   onToggleMenu,
   ages,
   onChange,
+  onMove,
+  canMoveTo,
 }: CardProps) {
   const bad = violations.some((v) => v.severity === "error");
   const warn = !bad && violations.length > 0;
@@ -187,7 +194,9 @@ function EntryCard({
                   key={d}
                   type="button"
                   className={chip}
-                  onClick={() => onChange((c) => moveToDivision(c, entry.skater_id, entry.division, d))}
+                  disabled={!canMoveTo(d)}
+                  title={canMoveTo(d) ? undefined : `Déjà en ${d}`}
+                  onClick={() => onMove(d)}
                 >
                   → {d}
                 </button>
@@ -213,8 +222,8 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
     canWrite,
     composition,
     setComposition,
-    settings,
-    setSettings,
+    scenario,
+    setScenario,
     dirty,
     setDirty,
     saved,
@@ -230,7 +239,23 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
 
   const skaters = useMemo(() => skatersQ.data ?? [], [skatersQ.data]);
   const byId = useMemo(() => new Map(skaters.map((s) => [s.skater_id, s])), [skaters]);
-  const rules = mergeRules(rulesQ.data ?? DEFAULT_RULES, settings.rules);
+  /*
+   * Réglages propres au scénario ouvert, recalculés avec les réglages partagés
+   * COURANTS (evaluate fusionne avec eux) ; null tant qu'ils ne sont pas chargés.
+   */
+  const settings: FcSettingsOverride | null = useMemo(() => {
+    if (!scenario) return {};
+    if (!refsQ.data || !skatersQ.data) return null;
+    return scenarioToSettings(scenario, refsQ.data.cells, skatersQ.data);
+  }, [scenario, refsQ.data, skatersQ.data]);
+  const ready = settings !== null;
+  const rules = mergeRules(rulesQ.data ?? DEFAULT_RULES, settings?.rules);
+  const sharedLoaded = refsQ.data != null && rulesQ.data != null && skatersQ.data != null;
+
+  // Une réponse arrivée après un changement de saison est ignorée.
+  const seasonRef = useRef(season);
+  seasonRef.current = season;
+  const current = (s: string) => s === seasonRef.current;
 
   // ── Évaluation à chaque geste : seul le dernier appel compte ──
   const seq = useRef(0);
@@ -239,7 +264,7 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
   const { mutate: runEvaluate, isPending: evaluating } = useMutation({
     mutationFn: async ({ id, body }: { id: number; body: Parameters<typeof api.franceClubs.evaluate>[1] }) => ({
       id,
-      result: await api.franceClubs.evaluate(season, body),
+      result: await api.franceClubs.evaluate(seasonRef.current, body),
     }),
     onSuccess: ({ id, result }) => {
       if (id !== seq.current) return;
@@ -252,6 +277,7 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
   });
   useEffect(() => {
     const id = ++seq.current;
+    if (settings === null) return; // scénario ouvert : on attend les réglages partagés
     runEvaluate({ id, body: { composition, ...settings } });
   }, [season, composition, settings, skatersQ.dataUpdatedAt, refsQ.dataUpdatedAt, rulesQ.dataUpdatedAt, runEvaluate]);
 
@@ -265,9 +291,12 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
   };
 
   // ── Actions ──
+  const [notice, setNotice] = useState<string | null>(null);
   const optimize = useMutation({
-    mutationFn: () => api.franceClubs.optimize(season, settings),
-    onSuccess: (r) => {
+    mutationFn: (v: { season: string; settings: FcSettingsOverride }) =>
+      api.franceClubs.optimize(v.season, v.settings),
+    onSuccess: (r, v) => {
+      if (!current(v.season)) return;
       setComposition(r.composition);
       setSaved(r.composition);
       setProposals(r.substitutes);
@@ -276,38 +305,66 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
     },
   });
   const substitutes = useMutation({
-    mutationFn: () => api.franceClubs.substitutes(season, { composition, ...settings }),
-    onSuccess: (subs) => {
+    mutationFn: (v: { season: string; composition: FcEntry[]; settings: FcSettingsOverride }) =>
+      api.franceClubs.substitutes(v.season, { composition: v.composition, ...v.settings }),
+    onSuccess: (subs, v) => {
+      if (!current(v.season)) return;
       setProposals(subs);
-      change(applySubstitutes(composition, subs));
+      change(applySubstitutes(v.composition, subs));
     },
   });
   const [naming, setNaming] = useState(false);
   const [scenarioName, setScenarioName] = useState("");
   const save = useMutation({
-    mutationFn: (scenario: string) =>
-      api.franceClubs.scenarios.create(season, {
-        name: scenario,
-        payload: effectivePayload(
-          composition,
-          refsQ.data?.cells ?? [],
-          skaters,
-          rulesQ.data ?? DEFAULT_RULES,
-          settings,
-        ),
-      }),
-    onSuccess: () => {
-      setSaved(composition);
+    mutationFn: (v: { season: string; name: string; composition: FcEntry[]; payload: FcScenarioPayload }) =>
+      api.franceClubs.scenarios.create(v.season, { name: v.name, payload: v.payload }),
+    onSuccess: (_r, v) => {
+      qc.invalidateQueries({ queryKey: ["fc-scenarios", v.season] });
+      if (!current(v.season)) return;
+      setSaved(v.composition);
       setDirty(false);
       setNaming(false);
       setScenarioName("");
-      qc.invalidateQueries({ queryKey: ["fc-scenarios", season] });
     },
   });
 
+  const resetMessages = () => {
+    setNotice(null);
+    optimize.reset();
+    substitutes.reset();
+    save.reset();
+  };
   const proposeIdeal = () => {
-    if (dirty && !window.confirm(UNSAVED_MESSAGE)) return;
-    optimize.mutate();
+    if (!settings || (dirty && !window.confirm(UNSAVED_MESSAGE))) return;
+    resetMessages();
+    optimize.mutate({ season, settings });
+  };
+  const proposeSubstitutes = () => {
+    if (!settings) return;
+    resetMessages();
+    substitutes.mutate({ season, composition, settings });
+  };
+  // Enregistrement : seulement réglages partagés chargés (sinon instantané faux).
+  const canSave = canWrite && ready && sharedLoaded && composition.length > 0;
+  const saveScenario = (scenarioName: string) => {
+    if (!canSave || !settings) return;
+    resetMessages();
+    save.mutate({
+      season,
+      name: scenarioName,
+      composition,
+      payload: effectivePayload(composition, refsQ.data!.cells, skatersQ.data!, rulesQ.data!, settings),
+    });
+  };
+  /** Déplacement, refusé avec un message si le patineur est déjà dans la division cible. */
+  const move = (skaterId: number, from: string, to: string) => {
+    if (from === to) return;
+    if (!canMoveTo(composition, skaterId, to)) {
+      setNotice(`${name(skaterId)} figure déjà en ${to} : déplacement impossible.`);
+      return;
+    }
+    setNotice(null);
+    change(moveToDivision(composition, skaterId, from, to));
   };
 
   // ── Glisser-déposer ──
@@ -320,7 +377,7 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
     const moved = e.dataTransfer.getData(DRAG_ENTRY);
     if (moved) {
       const { skater_id, division: from } = JSON.parse(moved) as { skater_id: number; division: string };
-      if (from !== division) change(moveToDivision(composition, skater_id, from, division));
+      move(skater_id, from, division);
       return;
     }
     const added = Number(e.dataTransfer.getData(DRAG_NEW));
@@ -357,24 +414,30 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
   const errors = violations.filter((v) => v.severity === "error");
   const warnings = violations.filter((v) => v.severity === "warning");
   const titulars = composition.filter((e) => e.role === "titular").length;
-  const hasOwnSettings =
-    settings.reference_modes != null || settings.score_overrides != null || settings.rules != null;
+  const hasOwnSettings = scenario !== null;
+  const loadErrors = [
+    skatersQ.error && `Impossible de charger les patineurs : ${String(skatersQ.error)}`,
+    refsQ.error && `Impossible de charger les références : ${String(refsQ.error)}`,
+    rulesQ.error && `Impossible de charger les règles : ${String(rulesQ.error)}`,
+  ].filter(Boolean) as string[];
+  // Résultat périmé (évaluation en échec ou en attente des réglages) : grisé.
+  const stale = evalError != null || !ready;
 
   if (skatersQ.error) {
-    return <p className="text-sm text-error">Impossible de charger les patineurs : {String(skatersQ.error)}</p>;
+    return <p className="text-sm text-error">{loadErrors[0]}</p>;
   }
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className={btnPrimary} disabled={optimize.isPending} onClick={proposeIdeal}>
+          <button type="button" className={btnPrimary} disabled={optimize.isPending || !ready} onClick={proposeIdeal}>
             ✦ {optimize.isPending ? "Calcul en cours…" : "Proposer l'équipe idéale"}
           </button>
           <button
             type="button"
             className={btnSecondary}
-            disabled={substitutes.isPending || titulars === 0}
-            onClick={() => substitutes.mutate()}
+            disabled={substitutes.isPending || titulars === 0 || !ready}
+            onClick={proposeSubstitutes}
           >
             {substitutes.isPending ? "Calcul en cours…" : "Proposer les remplaçants"}
           </button>
@@ -383,7 +446,7 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
               className="flex items-center gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (scenarioName.trim()) save.mutate(scenarioName.trim());
+                if (scenarioName.trim()) saveScenario(scenarioName.trim());
               }}
             >
               <input
@@ -394,7 +457,7 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
                 maxLength={200}
                 className="bg-surface-container-lowest rounded-lg px-2 py-1.5 text-xs ring-1 ring-inset ring-outline-variant focus:outline-none focus:ring-2 focus:ring-primary"
               />
-              <button type="submit" className={btnPrimary} disabled={!scenarioName.trim() || save.isPending}>
+              <button type="submit" className={btnPrimary} disabled={!scenarioName.trim() || save.isPending || !canSave}>
                 Enregistrer
               </button>
               <button type="button" className={btnSecondary} onClick={() => setNaming(false)}>
@@ -405,7 +468,8 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
             <button
               type="button"
               className={btnSecondary}
-              disabled={composition.length === 0}
+              disabled={!canSave}
+              title={canSave || composition.length === 0 ? undefined : "Réglages partagés en cours de chargement"}
               onClick={() => setNaming(true)}
             >
               Enregistrer le scénario…
@@ -413,6 +477,12 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
           )}
           {dirty && <span className="text-xs text-on-surface-variant">Modifications non enregistrées</span>}
       </div>
+      {loadErrors.map((m) => (
+        <p key={m} className="text-xs text-error">
+          {m}
+        </p>
+      ))}
+      {notice && <p className="text-xs text-error">{notice}</p>}
       {[optimize, substitutes, save].map((m, i) =>
         m.isError ? (
           <p key={i} className="text-xs text-error">
@@ -425,13 +495,16 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
         <div className="flex flex-wrap items-center gap-2 text-xs bg-primary-container/40 text-on-surface rounded-lg px-3 py-2">
           Cette composition est évaluée avec les réglages du scénario ouvert (références, scores ajustés, règles),
           pas avec les réglages partagés.
-          <button type="button" className={chip} onClick={() => setSettings({})}>
+          <button type="button" className={chip} onClick={() => setScenario(null)}>
             Revenir aux réglages partagés
           </button>
         </div>
       )}
 
-      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-xs text-on-surface-variant">
+      <div
+        className={`flex flex-wrap items-baseline gap-x-5 gap-y-1 text-xs text-on-surface-variant ${stale ? "opacity-40" : ""}`}
+        title={stale ? "Résultat périmé : l'évaluation n'a pas pu être recalculée" : undefined}
+      >
         <span>
           <span className="font-mono text-xl font-bold text-primary">{formatScore(evaluation?.total ?? 0)}</span> pts
         </span>
@@ -459,7 +532,7 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
       </div>
       {evalError && <p className="text-xs text-error">Évaluation impossible : {evalError}</p>}
 
-      <div className="grid gap-3 grid-cols-1 md:grid-cols-3">
+      <div className={`grid gap-3 grid-cols-1 md:grid-cols-3 ${stale ? "[&_.font-mono]:opacity-40" : ""}`}>
         {FC_DIVISIONS.map((d) => {
           const entries = composition.filter((e) => e.division === d);
           const tit = entries.filter((e) => e.role === "titular");
@@ -469,7 +542,7 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
             const s = byId.get(e.skater_id);
             return (
               <EntryCard
-                key={`${key}|${e.role}|${e.age_category}`}
+                key={`${key}|${e.role}|${e.age_category}|${e.gender}`}
                 entry={e}
                 skater={s}
                 name={name}
@@ -481,6 +554,8 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
                 onToggleMenu={() => setMenu(menu === key ? null : key)}
                 ages={allowedAges(s?.age_category ?? null, rules.max_upgrade)}
                 onChange={change}
+                onMove={(to) => move(e.skater_id, e.division, to)}
+                canMoveTo={(to) => canMoveTo(composition, e.skater_id, to)}
               />
             );
           };
@@ -517,6 +592,7 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
       <p className="text-xs text-on-surface-variant">{BOOK_REMINDER}</p>
 
       {composition.length > 0 &&
+        !stale &&
         (errors.length + warnings.length > 0 ? (
           <div className="rounded-xl px-4 py-3 text-xs bg-error-container text-on-error-container space-y-1">
             <p className="font-bold">

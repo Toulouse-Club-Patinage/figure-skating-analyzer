@@ -1,4 +1,4 @@
-import type { FcEntry, FcSettingsOverride, FcSubstitutes } from "../../api/client";
+import type { FcEntry, FcScenarioPayload, FcSubstitutes } from "../../api/client";
 
 export type FcTab = "references" | "skaters" | "team" | "scenarios";
 
@@ -7,8 +7,9 @@ export type FcTab = "references" | "skaters" | "team" | "scenarios";
  * Équipe et Scénarios (composition en cours, perdue au rechargement).
  *
  * - `composition` : titulaires + remplaçants en cours d'édition.
- * - `settings` : réglages appliqués à cette composition sans écrire les réglages
- *   partagés (renseignés quand on ouvre un scénario).
+ * - `scenario` : instantané du scénario ouvert (null sinon). L'onglet Équipe en
+ *   déduit à chaque rendu, avec les réglages partagés COURANTS, les réglages à
+ *   envoyer (`scenarioToSettings`), sans écrire les réglages partagés.
  * - `dirty` : modifications non enregistrées ; la page demande confirmation avant
  *   de changer de sous-onglet ou de saison et pose un `beforeunload`.
  * - `saved` : composition de référence (dernier optimum, scénario ouvert ou
@@ -22,8 +23,8 @@ export interface FcWorkspace {
   canWrite: boolean;
   composition: FcEntry[];
   setComposition: (c: FcEntry[]) => void;
-  settings: FcSettingsOverride;
-  setSettings: (s: FcSettingsOverride) => void;
+  scenario: FcScenarioPayload | null;
+  setScenario: (p: FcScenarioPayload | null) => void;
   dirty: boolean;
   setDirty: (d: boolean) => void;
   saved: FcEntry[];
