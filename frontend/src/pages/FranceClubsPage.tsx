@@ -4,6 +4,7 @@ import { api, type FcEntry, type FcSettingsOverride, type FcSubstitutes } from "
 import { useAuth } from "../auth/AuthContext";
 import ClubTabBar from "../components/ClubTabBar";
 import ReferencesTab from "../components/france-clubs/ReferencesTab";
+import ScenariosTab from "../components/france-clubs/ScenariosTab";
 import SkatersTab from "../components/france-clubs/SkatersTab";
 import TeamTab from "../components/france-clubs/TeamTab";
 import { UNSAVED_MESSAGE, type FcTab, type FcWorkspace } from "../components/france-clubs/workspace";
@@ -146,7 +147,7 @@ export default function FranceClubsPage() {
       ) : tab === "team" ? (
         <TeamTab workspace={workspace} />
       ) : (
-        <p className="text-sm text-on-surface-variant">Bientôt disponible</p>
+        <ScenariosTab workspace={workspace} />
       )}
     </div>
   );

@@ -4,7 +4,6 @@ import {
   api,
   type FcEntry,
   type FcEvaluateResult,
-  type FcRules,
   type FcSkater,
   type FcSubstituteProposal,
   type FcViolation,
@@ -24,17 +23,12 @@ import {
   violationsFor,
 } from "./composition";
 import { FC_DIVISIONS, formatScore } from "./referenceModes";
+import { DEFAULT_RULES } from "./scenarioDiff";
 import { levelLabel } from "./sliderBounds";
 import { UNSAVED_MESSAGE, type FcWorkspace } from "./workspace";
 
 const MAX_SUBSTITUTES = 6;
 const MAX_TITULARS = 18;
-const DEFAULT_RULES: FcRules = {
-  allow_r3_in_d1: false,
-  max_upgrade: 1,
-  engaged_divisions: ["D1", "D2", "D3"],
-  reliability_threshold: 8,
-};
 const BOOK_REMINDER =
   "Changement de division ou de catégorie possible jusqu'à la parution des horaires prévisionnels, puis uniquement dans la même catégorie jusqu'à 48 h avant le premier jour (Book 4-D-1).";
 
