@@ -288,7 +288,8 @@ async def post_substitutes(request: Request, session: AsyncSession, season: str,
     body = _object(data)
     composition = parse_composition(body.get("composition"))
     rows, refs, rules = await context_with_overrides(session, season, body)
-    titulars = [e for e in composition if e.role == "titular"]
+    roster_ids = {r.candidate.skater_id for r in rows}
+    titulars = [e for e in composition if e.role == "titular" and e.skater_id in roster_ids]
     titular_ids = {e.skater_id for e in titulars}
     candidates = [r.candidate for r in rows if r.included or r.candidate.skater_id in titular_ids]
     return substitutes_json(propose_substitutes(candidates, titulars, refs, rules))
@@ -354,9 +355,16 @@ async def list_scenarios(request: Request, session: AsyncSession, season: str) -
     )).scalars().all()
     names = await _author_names(session, {sc.created_by for sc in items if sc.created_by})
     out = []
+    if not items:
+        return out
+    # Effectif et cases de référence chargés une fois ; chaque scénario y applique ses réglages.
+    base_rows = await build_roster(session, season)
+    cells = await reference_cells(session, season, {}, Rules().reliability_threshold)
     for sc in items:
         data = sc.payload or {}
-        rows, refs, rules = await scenarios.snapshot_context(session, season, data)
+        rules = settings_store.rules_from_data(data.get("rules") or {})
+        refs = scenarios.references_for_modes(cells, data.get("reference_modes") or {})
+        rows = scenarios.with_snapshot_scores(base_rows, data)
         by_id = {r.candidate.skater_id: r.candidate for r in rows}
         ev = evaluate(by_id, payload.parse_composition(data.get("composition") or []),
                       refs, rules)
@@ -380,7 +388,9 @@ async def create_scenario(request: Request, session: AsyncSession, season: str,
     _check_season(season)
     body = _object(data)
     name = _validated(scenarios.normalize_name, body.get("name"))
-    snapshot = _validated(scenarios.normalize_payload, body.get("payload"))
+    shared = await scenarios.shared_snapshot(session, season)
+    snapshot = _validated(lambda raw: scenarios.normalize_payload(raw, shared),
+                          body.get("payload"))
     user_id = request.scope.get("state", {}).get("user_id")
     sc = FranceClubsScenario(season=season, name=name, payload=snapshot, created_by=user_id)
     session.add(sc)
@@ -407,7 +417,9 @@ async def update_scenario(request: Request, session: AsyncSession, season: str,
     if "name" in body:
         sc.name = _validated(scenarios.normalize_name, body["name"])
     if "payload" in body:
-        sc.payload = _validated(scenarios.normalize_payload, body["payload"])
+        shared = await scenarios.shared_snapshot(session, season)
+        sc.payload = _validated(lambda raw: scenarios.normalize_payload(raw, shared),
+                                body["payload"])
     await session.commit()
     await session.refresh(sc)
     return await _scenario_detail(session, sc)

@@ -18,7 +18,7 @@ from app.models.france_clubs import FranceClubsSkaterSetting
 from app.models.french_ranking_entry import FrenchRankingEntry
 from app.models.score import Score
 from app.models.skater import Skater
-from app.services.account_request import is_club_member
+from app.services.account_request import fold, is_club_member
 from app.services.france_clubs import settings_store
 from app.services.france_clubs.estimation import ScorePoint, estimate
 from app.services.france_clubs.references import reference_cells, to_references
@@ -30,6 +30,7 @@ from app.services.france_clubs.rules import (
     season_start_year,
 )
 from app.services.france_clubs.types import Candidate, References, Rules
+from app.services.french_ranking.linking import club_names
 
 _SCORE_GENDER = {"Femme": "F", "Homme": "H"}
 _FR_SEX = {"F": "F", "M": "H", "H": "H"}
@@ -56,6 +57,8 @@ class _Fs:
     skating_level: str | None
     gender: str | None
     score_id: int
+    club_ok: bool = True       # libre sous une graphie du club
+    france_clubs: bool = False  # compétition France Clubs (niveau traduit de la division)
 
 
 def _is_adult(score: Score) -> bool:
@@ -80,24 +83,31 @@ def _licence(value: str | None) -> str:
     return (value or "").strip()
 
 
+def _under_club(score_club: str | None, skater_club: str | None, names: set[str]) -> bool:
+    """Score sous le sigle du club : ``Score.club``, ou ``Skater.club`` si le score n'en a pas."""
+    club = score_club if score_club is not None else skater_club
+    return bool(club) and fold(club) in names
+
+
 async def _club_score_skater_ids(
-    session: AsyncSession, club_short: str, seasons: tuple[str, str]
+    session: AsyncSession, names: set[str], seasons: tuple[str, str]
 ) -> set[int]:
     stmt = (
-        select(Score)
+        select(Score.skater_id, Score.club, Skater.club, Score.skating_level, Score.age_group)
         .join(Competition, Score.competition_id == Competition.id)
         .join(Skater, Skater.id == Score.skater_id)
         .where(
             Competition.season.in_(seasons),
             Score.segment == "FS",
             Score.total_score.isnot(None),
-            or_(
-                Score.club == club_short,
-                (Score.club.is_(None)) & (Skater.club == club_short),
-            ),
         )
     )
-    return {s.skater_id for s in (await session.execute(stmt)).scalars() if not _is_adult(s)}
+    out: set[int] = set()
+    for sid, score_club, skater_club, level, age_group in (await session.execute(stmt)).tuples():
+        adult = (level or "").startswith("Adulte") or age_group == "Adulte"
+        if not adult and _under_club(score_club, skater_club, names):
+            out.add(sid)
+    return out
 
 
 async def _build(session: AsyncSession, season: str, rules: Rules) -> list[RosterRow]:
@@ -116,7 +126,8 @@ async def _build(session: AsyncSession, season: str, rules: Rules) -> list[Roste
         if lic and is_club_member(_ClubRaw(club_raw or ""), settings):
             club_licences.add(lic)
 
-    ids = await _club_score_skater_ids(session, settings.club_short, (season, prev))
+    names = club_names(settings)
+    ids = await _club_score_skater_ids(session, names, (season, prev))
     conditions = [Skater.id.in_(ids)] if ids else []
     if club_licences:
         conditions.append(Skater.licence_number.in_(club_licences))
@@ -124,6 +135,7 @@ async def _build(session: AsyncSession, season: str, rules: Rules) -> list[Roste
         return []
     skaters = (await session.execute(select(Skater).where(or_(*conditions)))).scalars().all()
     skater_ids = [s.id for s in skaters]
+    skaters_by_id = {s.id: s for s in skaters}
 
     wanted = {_licence(s.licence_number) for s in skaters} - {""}
     by_licence: dict[str, FrenchRankingEntry] = {}
@@ -154,7 +166,9 @@ async def _build(session: AsyncSession, season: str, rules: Rules) -> list[Roste
         if _is_adult(score):
             continue
         item = _Fs(score.event_date or competition.date, score.total_score,
-                   score.skating_level, score.gender, score.id)
+                   score.skating_level, score.gender, score.id,
+                   club_ok=_under_club(score.club, skaters_by_id[score.skater_id].club, names),
+                   france_clubs=competition.competition_type == "france_clubs")
         target = current_scores if competition.season == season else previous_scores
         target[score.skater_id].append(item)
 
@@ -165,9 +179,13 @@ async def _build(session: AsyncSession, season: str, rules: Rules) -> list[Roste
     for sk in skaters:
         setting: FranceClubsSkaterSetting | None = overrides_by_skater.get(sk.id)
         entry = by_licence.get(_licence(sk.licence_number))
+        member = entry is not None and is_club_member(entry, settings)
         cur, pre = current_scores[sk.id], previous_scores[sk.id]
-        last_cur, last_pre = _latest(cur), _latest(pre)
-        last_any = last_cur or last_pre
+        last_any = _latest(cur) or _latest(pre)
+        # Niveau : les compétitions France Clubs sont ignorées (le parseur y traduit la
+        # division D1/D2/D3 en National/Fédéral/R1) ; leurs libres comptent dans les moyennes.
+        last_cur = _latest([x for x in cur if not x.france_clubs])
+        last_pre = _latest([x for x in pre if not x.france_clubs])
 
         birth = entry.birth_date if entry else None
         computed_age = age_category(birth, season) if birth else None
@@ -201,7 +219,8 @@ async def _build(session: AsyncSession, season: str, rules: Rules) -> list[Roste
         if setting is not None and setting.included is not None:
             included = setting.included
         else:
-            included = bool(entry and entry.has_competition_licence) or bool(cur)
+            included = (member and bool(entry.has_competition_licence)) or any(
+                x.club_ok for x in cur)
 
         candidate = Candidate(
             skater_id=sk.id,
@@ -218,7 +237,7 @@ async def _build(session: AsyncSession, season: str, rules: Rules) -> list[Roste
         rows.append(RosterRow(
             candidate=candidate,
             included=included,
-            linked=entry is not None,
+            linked=member,
             filiere=filiere,
             allowed_divisions=allowed_divisions(candidate, rules),
             auto_score=auto_score,
