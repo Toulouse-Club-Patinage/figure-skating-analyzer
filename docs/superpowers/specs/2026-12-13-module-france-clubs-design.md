@@ -107,6 +107,7 @@ Messages en français, explicites. Règles :
 | Surclassement au-delà de `max_upgrade` | avertissement |
 | Plus de 6 titulaires dans une division | erreur |
 | Moins de 2 titulaires dans une division engagée (≥ 1 titulaire = engagée) | erreur |
+| Titulaire dans une division hors `engaged_divisions` (points comptés quand même) | avertissement |
 | Plus de 2 titulaires par catégorie (âge × sexe) dans une division | erreur |
 | Plus de 18 titulaires au total | erreur |
 | Plus de 6 remplaçants dans une division | erreur |
@@ -170,9 +171,10 @@ possibles × catégories de son âge à `âge + max_upgrade`, références effec
 Divisions engagées : réglage `engaged_divisions` (défaut D1/D2/D3, nécessaire pour
 le challenge). Les divisions non engagées n'ont pas d'arc vers le puits. Minimum 2 par
 division engagée : l'arc division → puits est dédoublé (2 unités avec un bonus M très
-grand, 4 unités sans bonus) ; si le flot n'atteint pas 2 dans une division engagée,
-l'optimiseur le signale (effectif insuffisant) au lieu de proposer une équipe non
-conforme. 18 max = 3 × 6, automatique.
+grand, 4 unités sans bonus). Chaque sous-ensemble non vide des divisions engagées
+(7 au plus) est résolu ; on garde la solution qui remplit le plus de divisions (≥ 2
+titulaires chacune), puis le plus de points ; les divisions engagées non remplies sont
+signalées (`shortfalls`). 18 max = 3 × 6, automatique.
 
 ### Remplaçants
 
