@@ -234,6 +234,7 @@ def test_division_non_engagee():
     [v] = ev.violations
     assert (v.rule, v.severity, v.division) == ("division_non_engagee", "warning", "D2")
     assert "D2 n'est pas engagée" in v.message and "D1, D3" in v.message
+    assert "ses points sont comptés ici mais ne le seraient pas en compétition" in v.message
     assert ev.total == 50.0  # les points restent comptés
     # un remplaçant dans une division non engagée ne déclenche rien
     ev = run([cand(1), cand(2), cand(3)], [tit(1, "D3"), tit(2, "D3"), sub(3, "D2")], rules=rules)

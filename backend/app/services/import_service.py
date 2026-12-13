@@ -117,10 +117,12 @@ def _orphan_skater_query():
 
 async def delete_orphan_skaters(session: AsyncSession) -> int:
     """Supprime les patineurs orphelins et leurs lignes dépendantes (réglages France Clubs,
-    candidats French Ranking) ; renvoie le nombre de patineurs supprimés. Sans commit."""
+    candidats French Ranking, entrées des scénarios) ; renvoie le nombre de patineurs supprimés. Sans commit."""
     from app.database import _delete_france_clubs_settings, _delete_french_ranking_candidates
+    from app.services.france_clubs.scenarios import remove_skater_ids
 
     orphans = (await session.execute(_orphan_skater_query())).scalars().all()
+    await remove_skater_ids(session, {o.id for o in orphans})
     for orphan in orphans:
         await _delete_france_clubs_settings(session, orphan.id)
         await _delete_french_ranking_candidates(session, orphan.id)

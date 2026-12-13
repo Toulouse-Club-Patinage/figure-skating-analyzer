@@ -208,3 +208,11 @@ async def test_substitutes_ignore_titulaire_inconnu(client, db_session, coach_to
                           headers=auth(coach_token))
     assert r.status_code == 200
     assert {c["titular_id"] for c in r.json()["D3"]["coverage"]} == {ids["Ana"], ids["Bea"]}
+
+
+async def test_ideal_team_avec_noms(client, db_session, reader_token):
+    ids = await _seed(db_session)
+    body = (await client.get(BASE + "/ideal-team", headers=auth(reader_token))).json()
+    names = body["names"]
+    assert {str(e["skater_id"]) for e in body["composition"]} <= set(names)
+    assert names[str(ids["Ana"])] == "Ana FICTIF"

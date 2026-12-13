@@ -23,6 +23,7 @@ from app.models.french_ranking_link_candidate import FrenchRankingLinkCandidate
 from app.services.french_ranking.linking import french_ranking_profile
 from app.models.france_clubs import FranceClubsSkaterSetting
 from app.services.france_clubs import scenarios as fc_scenarios
+from app.services.french_ranking.linking import _purge_stale_candidates as purge_stale_link_candidates
 
 
 @get("/")
@@ -427,6 +428,10 @@ async def merge_skaters(request: Request, session: AsyncSession, data: dict) -> 
 
         # 7. Delete source
         await session.delete(source)
+
+    # Licences reportées : les candidats French Ranking devenus inacceptables disparaissent.
+    await session.flush()
+    await purge_stale_link_candidates(session)
 
     await session.commit()
     return {"merged": len(sources), "aliases_created": aliases_created}

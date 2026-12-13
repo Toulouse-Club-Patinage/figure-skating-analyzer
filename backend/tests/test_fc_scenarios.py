@@ -247,3 +247,39 @@ async def test_liste_plusieurs_scenarios_reglages_differents(client, db_session,
                                    headers=auth(coach_token))).json()
         assert item["total"] == detail["evaluation"]["total"], name
     assert items["CSNPA"]["total"] != items["Auto"]["total"]
+
+
+async def _merge_case(client, db_session, admin_token, coach_token, target_role, source_role):
+    ids = await _seed(db_session)
+    doublon = Skater(first_name="Ana", last_name="FICTIF-DOUBLON")
+    db_session.add(doublon)
+    await db_session.commit()
+    payload = _payload(ids)
+    payload["composition"] = [
+        _e(ids["Ana"], "D3", role=target_role), _e(doublon.id, "D3", role=source_role),
+        _e(doublon.id, "D2", role="substitute"), _e(ids["Bea"], "D3"),
+    ]
+    r = await client.post(BASE + "/scenarios", json={"name": "Doublon", "payload": payload},
+                          headers=auth(coach_token))
+    assert r.status_code == 201
+    r = await client.post("/api/skaters/merge",
+                          json={"target_id": ids["Ana"], "source_ids": [doublon.id]},
+                          headers=auth(admin_token))
+    assert r.status_code == 200, r.text
+    db_session.expire_all()
+    sc = (await db_session.execute(select(FranceClubsScenario))).scalar_one()
+    return ids, [(e["skater_id"], e["division"], e["role"]) for e in sc.payload["composition"]]
+
+
+async def test_fusion_sans_doublon_cible_titulaire(client, db_session, admin_token, coach_token):
+    ids, got = await _merge_case(client, db_session, admin_token, coach_token,
+                                 "titular", "substitute")
+    ana = ids["Ana"]
+    assert got == [(ana, "D3", "titular"), (ana, "D2", "substitute"), (ids["Bea"], "D3", "titular")]
+
+
+async def test_fusion_sans_doublon_garde_le_titulaire(client, db_session, admin_token, coach_token):
+    ids, got = await _merge_case(client, db_session, admin_token, coach_token,
+                                 "substitute", "titular")
+    ana = ids["Ana"]
+    assert got == [(ana, "D3", "titular"), (ana, "D2", "substitute"), (ids["Bea"], "D3", "titular")]
