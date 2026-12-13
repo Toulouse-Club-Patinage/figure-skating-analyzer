@@ -4,7 +4,8 @@ Par division, la valeur de recours d'un candidat pour un titulaire est le nombre
 qu'il ferait dans la meilleure catégorie éligible encore ouverte une fois le titulaire parti
 (2 par catégorie au plus). Un candidat titulaire d'une autre division (coulissage) vaut :
 gain − ses points actuels + meilleur recomblement de sa place par un non-titulaire (un seul
-niveau de cascade). On retient jusqu'à `max_per_division` remplaçants maximisant
+niveau de cascade). Un titulaire ne coulisse jamais vers une division inférieure (D1 > D2 >
+D3) : un titulaire de D1 n'est pas proposé en D2. On retient jusqu'à `max_per_division` remplaçants maximisant
 Σ (meilleur recours + 0,5 × deuxième recours) par titulaire.
 """
 
@@ -104,8 +105,8 @@ def propose_substitutes(candidates: list[Candidate], titulars: list[Entry],
         rows: dict[int, dict[int, tuple[float, str, tuple[str, int | None, float] | None]]] = {}
         for c in candidates:
             own = starters.get(c.skater_id)
-            if own is not None and own.division == division:
-                continue
+            if own is not None and DIVISIONS.index(own.division) <= DIVISIONS.index(division):
+                continue  # même division, ou descente interdite
             row = {}
             for t in slots:
                 o = _best_option(c, division, counts[division], (t.age_category, t.gender),

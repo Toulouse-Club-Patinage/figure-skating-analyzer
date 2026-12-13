@@ -223,4 +223,15 @@ async def test_anciennes_regles_ignorees(db_session):
                                rules={"allow_r3_in_d1": True, "max_upgrade": 3})
     assert settings_store.rules_from(stored) == Rules()
     assert settings_store.rules_dict(Rules()) == {
-        "engaged_divisions": ["D1", "D2", "D3"], "reliability_threshold": 8}
+        "engaged_divisions": ["D1", "D2", "D3"], "reliability_threshold": 8,
+        "priority_division": None}
+
+
+async def test_regle_priorite_division(db_session):
+    rules = await settings_store.set_rules(db_session, SEASON, {"priority_division": "D2"})
+    assert rules.priority_division == "D2"
+    assert settings_store.rules_dict(rules)["priority_division"] == "D2"
+    rules = await settings_store.set_rules(db_session, SEASON, {"priority_division": None})
+    assert rules.priority_division is None
+    with pytest.raises(ValueError):
+        settings_store.validate_rules({"priority_division": "D4"})

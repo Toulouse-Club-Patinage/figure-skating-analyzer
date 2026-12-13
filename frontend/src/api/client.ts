@@ -1038,6 +1038,8 @@ export interface FcReferences {
 export interface FcRules {
   engaged_divisions: string[];
   reliability_threshold: number;
+  /** Division dont on maximise d'abord les points (puis le total) ; null = total maximal. */
+  priority_division?: string | null;
 }
 
 /** Surcharges saisies à la main (null = valeur calculée). */

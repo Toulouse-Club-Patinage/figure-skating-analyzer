@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type FcRules } from "../../api/client";
 import { FC_DIVISIONS } from "./referenceModes";
-import { parseThreshold, toggleEngaged } from "./seasonRules";
+import { parseThreshold, priorityChoices, toggleEngaged } from "./seasonRules";
 
 interface Props {
   season: string;
@@ -10,7 +10,8 @@ interface Props {
 }
 
 /**
- * Règles de la saison (divisions engagées, seuil de fiabilité du calcul auto).
+ * Règles de la saison (divisions engagées, division prioritaire de l'équipe idéale, seuil de
+ * fiabilité du calcul auto).
  * Un régional peut toujours patiner en D1 et le surclassement limité à une catégorie :
  * ce ne sont pas des réglages. Chaque changement est envoyé aussitôt (seulement le champ modifié) ;
  * en cas d'échec, les valeurs du serveur sont réaffichées avec le message d'erreur.
@@ -87,7 +88,15 @@ export default function SeasonRulesPanel({ season, canWrite }: Props) {
                   disabled={disabled || last}
                   onChange={() => {
                     const next = toggleEngaged(rules.engaged_divisions, d);
-                    if (next) save.mutate({ engaged_divisions: next });
+                    if (!next) return;
+                    // Une division désengagée ne peut plus être prioritaire.
+                    const dropPriority =
+                      rules.priority_division && !next.includes(rules.priority_division);
+                    save.mutate(
+                      dropPriority
+                        ? { engaged_divisions: next, priority_division: null }
+                        : { engaged_divisions: next },
+                    );
                   }}
                   className="rounded accent-primary"
                 />
@@ -96,6 +105,25 @@ export default function SeasonRulesPanel({ season, canWrite }: Props) {
             );
           })}
         </fieldset>
+
+        <label
+          className="flex items-center gap-2"
+          title="Avec une priorité, l'équipe idéale maximise d'abord les points de cette division, puis le total."
+        >
+          <span className="text-on-surface-variant">Priorité de l'équipe idéale</span>
+          <select
+            value={rules.priority_division ?? ""}
+            disabled={disabled}
+            onChange={(e) => save.mutate({ priority_division: e.target.value || null })}
+            className="bg-surface-container-lowest rounded-md px-1.5 py-1 text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-60"
+          >
+            {priorityChoices(rules.engaged_divisions).map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
 
         <label className="flex items-center gap-2">
           <span className="text-on-surface-variant">Seuil de fiabilité du calcul auto</span>

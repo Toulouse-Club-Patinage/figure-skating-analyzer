@@ -20,6 +20,8 @@ class Rules:
     max_upgrade: int = 1
     engaged_divisions: tuple[str, ...] = DIVISIONS
     reliability_threshold: int = 8
+    # Division dont on maximise d'abord les points (puis le total) ; None = total maximal.
+    priority_division: str | None = None
 
 
 @dataclass(frozen=True)

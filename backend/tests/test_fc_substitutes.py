@@ -125,3 +125,15 @@ def test_as_entries_conforme():
     assert [v for v in ev.violations if v.severity == "error"] == []
     for division, (props, _) in proposals.items():
         assert [e.skater_id for e in subs if e.division == division] == [p.skater_id for p in props]
+
+
+def test_pas_de_coulissage_vers_une_division_inferieure():
+    """Un titulaire de D1 ne descend pas en D2 ; un titulaire de D2 peut monter en D1."""
+    refs = {("D1", "Novice", "F"): 40.0, ("D2", "Novice", "F"): 20.0}
+    cands = [cand(1, score=40.0), cand(2, score=40.0), cand(3, score=30.0), cand(4, score=30.0)]
+    titulars = [tit(1, "D1"), tit(2, "D1"), tit(3, "D2"), tit(4, "D2")]
+    result = propose_substitutes(cands, titulars, refs, Rules())
+    d2_props, _ = result["D2"]
+    assert all(not (p.titular_elsewhere or "").startswith("D1") for p in d2_props)
+    d1_props, _ = result["D1"]
+    assert {p.titular_elsewhere for p in d1_props} <= {"D2 Novice F", None}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseThreshold, toggleEngaged } from "../seasonRules";
+import { parseThreshold, priorityChoices, toggleEngaged } from "../seasonRules";
 
 describe("toggleEngaged", () => {
   it("ajoute une division dans l'ordre D1, D2, D3", () => {
@@ -20,5 +20,15 @@ describe("parseThreshold", () => {
   });
   it("refuse 0, négatif, décimal, vide, texte", () => {
     for (const v of ["0", "-2", "2.5", "", "abc"]) expect(parseThreshold(v)).toBeNull();
+  });
+});
+
+describe("priorityChoices", () => {
+  it("propose « aucune » puis les seules divisions engagées", () => {
+    expect(priorityChoices(["D1", "D3"])).toEqual([
+      { value: "", label: "Aucune (total maximal)" },
+      { value: "D1", label: "D1 d'abord" },
+      { value: "D3", label: "D3 d'abord" },
+    ]);
   });
 });

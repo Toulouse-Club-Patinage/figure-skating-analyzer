@@ -80,7 +80,7 @@ describe("scenarioToSettings", () => {
     expect(scenarioToSettings(p, cells, skaters)).toEqual({
       reference_modes: { "Minimes dames": { D3: "auto" }, "Novices dames": { D2: "csnpa" } },
       score_overrides: { "1": null, "3": 25, "4": 12 },
-      rules: { engaged_divisions: ["D1", "D2", "D3"], reliability_threshold: 5 },
+      rules: { engaged_divisions: ["D1", "D2", "D3"], reliability_threshold: 5, priority_division: null },
     });
   });
 

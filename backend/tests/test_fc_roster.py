@@ -272,7 +272,8 @@ async def test_rules_invalides_400(client, db_session, coach_token):
                          headers=auth(coach_token))
     assert r.status_code == 400
     r = await client.get(BASE + "/rules", headers=auth(coach_token))
-    assert r.json() == {"engaged_divisions": ["D1", "D2", "D3"], "reliability_threshold": 8}
+    assert r.json() == {"engaged_divisions": ["D1", "D2", "D3"], "reliability_threshold": 8,
+                        "priority_division": None}
 
 
 # ── Relecture : niveau hors France Clubs, appartenance au club, casse ──────────

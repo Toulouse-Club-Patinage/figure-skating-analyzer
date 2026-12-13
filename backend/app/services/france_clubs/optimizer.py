@@ -5,6 +5,10 @@ Graphe : S → patineur (cap 1) → case (division, âge, sexe) (cap 1, gain = p
 puis un arc (cap 4, sans bonus) vers T, ce qui force 2 titulaires dès que possible et
 plafonne à 6. Les divisions non engagées n'ont pas d'arc vers T. Le flot est résolu pour
 chaque sous-ensemble de divisions engagées (voir `optimize`).
+
+Division prioritaire (`Rules.priority_division`) : ses points sont multipliés par
+PRIORITY_WEIGHT dans les gains, ce qui maximise d'abord ses points puis le total
+(ordre lexicographique, le bonus M restant dominant).
 """
 
 from __future__ import annotations
@@ -21,8 +25,9 @@ from app.services.france_clubs.validator import (
     MIN_TITULARS_PER_DIVISION,
 )
 
-BONUS_M = 10_000.0
-_EPS = 1e-9
+# Coûts entiers en centièmes de point (calcul exact, sans erreur d'arrondi flottant).
+PRIORITY_WEIGHT = 10**6
+BONUS_M = 10**15
 
 
 @dataclass
@@ -51,22 +56,22 @@ class _Graph:
         # arête : [destination, capacité résiduelle, coût, index de l'arête inverse, aller ?]
         self.adj: dict[object, list[list]] = {}
 
-    def add(self, u: object, v: object, cap: int, cost: float) -> None:
+    def add(self, u: object, v: object, cap: int, cost: int) -> None:
         self.adj.setdefault(u, [])
         self.adj.setdefault(v, [])
         self.adj[u].append([v, cap, cost, len(self.adj[v]), True])
         self.adj[v].append([u, 0, -cost, len(self.adj[u]) - 1, False])
 
-    def shortest_path(self, s: object, t: object) -> tuple[float, dict] | None:
+    def shortest_path(self, s: object, t: object) -> tuple[int, dict] | None:
         """Bellman-Ford (coûts négatifs possibles, pas de cycle négatif résiduel)."""
-        dist: dict[object, float] = {s: 0.0}
+        dist: dict[object, int] = {s: 0}
         prev: dict[object, tuple[object, int]] = {}
         for _ in range(len(self.adj)):
             updated = False
             for u in list(dist):
                 du = dist[u]
                 for idx, (v, cap, cost, _rev, _fwd) in enumerate(self.adj[u]):
-                    if cap > 0 and du + cost < dist.get(v, float("inf")) - _EPS:
+                    if cap > 0 and (v not in dist or du + cost < dist[v]):
                         dist[v] = du + cost
                         prev[v] = (u, idx)
                         updated = True
@@ -89,28 +94,31 @@ class _Graph:
 def _solve(candidates: list[Candidate], refs: References, rules: Rules,
            engaged: tuple[str, ...]) -> list[tuple[Entry, float]]:
     g = _Graph()
+    points_by_choice: dict[tuple[int, tuple[str, str, str]], float] = {}
     slots: set[tuple[str, str, str]] = set()
     for i, c in enumerate(candidates):
         opts = [o for o in options(c, refs, rules) if o[0] in engaged]
         if not opts:
             continue
-        g.add("S", ("k", i), 1, 0.0)
+        g.add("S", ("k", i), 1, 0)
         for division, age, points in opts:
             slot = (division, age, c.gender)
             slots.add(slot)
-            g.add(("k", i), ("slot", *slot), 1, -points)
+            points_by_choice[(i, slot)] = points
+            weight = PRIORITY_WEIGHT if division == rules.priority_division else 1
+            g.add(("k", i), ("slot", *slot), 1, -round(points * 100) * weight)
     for slot in sorted(slots):
-        g.add(("slot", *slot), ("div", slot[0]), MAX_TITULARS_PER_CATEGORY, 0.0)
+        g.add(("slot", *slot), ("div", slot[0]), MAX_TITULARS_PER_CATEGORY, 0)
     for division in engaged:
         node = ("div", division)
         g.add(node, "T", MIN_TITULARS_PER_DIVISION, -BONUS_M)
-        g.add(node, "T", MAX_TITULARS_PER_DIVISION - MIN_TITULARS_PER_DIVISION, 0.0)
+        g.add(node, "T", MAX_TITULARS_PER_DIVISION - MIN_TITULARS_PER_DIVISION, 0)
 
     if "S" not in g.adj:
         return []
     while True:
         found = g.shortest_path("S", "T")
-        if found is None or found[0] >= -_EPS:
+        if found is None or found[0] >= 0:
             break
         g.augment("S", "T", found[1])
 
@@ -119,12 +127,14 @@ def _solve(candidates: list[Candidate], refs: References, rules: Rules,
         for v, cap, cost, _rev, fwd in g.adj.get(("k", i), []):
             if fwd and cap == 0 and isinstance(v, tuple) and v[0] == "slot":
                 _, division, age, gender = v
-                chosen.append((Entry(c.skater_id, division, age, gender, "titular"), -cost))
+                points = points_by_choice[(i, (division, age, gender))]
+                chosen.append((Entry(c.skater_id, division, age, gender, "titular"), points))
     return chosen
 
 
 def optimize(candidates: list[Candidate], refs: References, rules: Rules) -> OptimizeResult:
-    """Équipe idéale ; maximise d'abord le nombre de divisions remplies, puis les points.
+    """Équipe idéale ; maximise le nombre de divisions remplies, puis les points de la
+    division prioritaire s'il y en a une, puis le total.
 
     Chaque sous-ensemble non vide des divisions engagées (7 au plus) est résolu avec le
     bonus M ; on ne garde que les solutions où chacune de ses divisions a ≥ 2 titulaires.
@@ -132,7 +142,7 @@ def optimize(candidates: list[Candidate], refs: References, rules: Rules) -> Opt
     division qu'il fallait garder.
     """
     engaged = tuple(d for d in DIVISIONS if d in rules.engaged_divisions)
-    best: tuple[int, float] | None = None
+    best: tuple[int, float, float] | None = None
     best_chosen: list[tuple[Entry, float]] = []
     best_subset: tuple[str, ...] = ()
     for size in range(len(engaged), 0, -1):
@@ -141,7 +151,8 @@ def optimize(candidates: list[Candidate], refs: References, rules: Rules) -> Opt
             counts = Counter(e.division for e, _ in chosen)
             if any(counts[d] < MIN_TITULARS_PER_DIVISION for d in subset):
                 continue
-            key = (size, round(sum(p for _, p in chosen), 2))
+            priority = round(sum(p for e, p in chosen if e.division == rules.priority_division), 2)
+            key = (size, priority, round(sum(p for _, p in chosen), 2))
             if best is None or key > best:
                 best, best_chosen, best_subset = key, chosen, subset
     shortfalls = [d for d in engaged if d not in best_subset]

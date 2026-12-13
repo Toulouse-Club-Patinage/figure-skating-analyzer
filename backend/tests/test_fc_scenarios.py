@@ -223,7 +223,8 @@ async def test_payload_partiel_complete_par_les_reglages_partages(client, db_ses
     assert created["evaluation"]["total"] == ev["total"]
     assert created["payload"]["score_overrides"] == {str(ids["Ana"]): 52.0}
     assert created["payload"]["reference_modes"] == {"Novices dames": {"D3": "auto"}}
-    assert created["payload"]["rules"] == {"engaged_divisions": ["D1", "D2", "D3"], "reliability_threshold": 5}
+    assert created["payload"]["rules"] == {"engaged_divisions": ["D1", "D2", "D3"],
+                                          "reliability_threshold": 5, "priority_division": None}
     [item] = (await client.get(BASE + "/scenarios", headers=auth(coach_token))).json()
     assert item["total"] == ev["total"]
 

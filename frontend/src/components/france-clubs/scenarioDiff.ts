@@ -12,6 +12,7 @@ import { FC_DIVISIONS, formatScore } from "./referenceModes";
 export const DEFAULT_RULES: FcRules = {
   engaged_divisions: ["D1", "D2", "D3"],
   reliability_threshold: 8,
+  priority_division: null,
 };
 
 type Payload = FcScenario["payload"];

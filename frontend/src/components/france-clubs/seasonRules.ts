@@ -16,3 +16,14 @@ export function parseThreshold(raw: string): number | null {
   const n = Number(t);
   return n >= 1 ? n : null;
 }
+
+/** Choix de la division prioritaire : aucune, ou une des divisions engagées. */
+export function priorityChoices(engaged: string[]): { value: string; label: string }[] {
+  return [
+    { value: "", label: "Aucune (total maximal)" },
+    ...FC_DIVISIONS.filter((d) => engaged.includes(d)).map((d) => ({
+      value: d,
+      label: `${d} d'abord`,
+    })),
+  ];
+}

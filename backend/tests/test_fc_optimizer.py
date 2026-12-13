@@ -230,3 +230,76 @@ def test_total_est_un_float():
     result = optimize([], {}, Rules())
     assert isinstance(result.total, float)
     assert isinstance(optimize([cand(1)], {("D3", "Novice", "F"): 20.0}, Rules()).total, float)
+
+
+# --- Priorité de division (réglage de saison) ---
+
+def _cas_priorite():
+    """Les Novices valent 10 en D1 et 20 en D2 ; les Juniors 5 partout."""
+    refs = {("D1", "Novice", "F"): 40.0, ("D2", "Novice", "F"): 20.0,
+            ("D1", "Junior", "F"): 40.0, ("D2", "Junior", "F"): 40.0}
+    cands = [cand(1, score=40.0), cand(2, score=40.0),
+             cand(3, age="Junior", score=20.0), cand(4, age="Junior", score=20.0)]
+    return cands, refs
+
+
+def test_sans_priorite_total_maximal():
+    cands, refs = _cas_priorite()
+    res = optimize(cands, refs, Rules(max_upgrade=0, engaged_divisions=("D1", "D2")))
+    assert {e.skater_id for e in res.composition if e.division == "D2"} == {1, 2}
+    assert res.total == 50.0
+
+
+def test_priorite_d1_maximise_d_abord_la_d1():
+    cands, refs = _cas_priorite()
+    rules = Rules(max_upgrade=0, engaged_divisions=("D1", "D2"), priority_division="D1")
+    res = optimize(cands, refs, rules)
+    assert {e.skater_id for e in res.composition if e.division == "D1"} == {1, 2}
+    assert res.total == 30.0  # total réel, non pondéré
+    assert errors(cands, res.composition, refs, rules) == []
+
+
+def test_priorite_division_non_engagee_ignoree():
+    cands, refs = _cas_priorite()
+    rules = Rules(max_upgrade=0, engaged_divisions=("D1", "D2"), priority_division="D3")
+    assert optimize(cands, refs, rules).total == 50.0
+
+
+def test_priorite_ne_sacrifie_pas_une_division():
+    """Remplir les divisions engagées reste prioritaire sur la division choisie."""
+    refs = {(d, "Novice", "F"): 20.0 for d in ALL_DIVS}
+    cands = [cand(i, score=float(20 + i)) for i in range(1, 5)]
+    rules = Rules(max_upgrade=0, engaged_divisions=("D1", "D2"), priority_division="D1")
+    assert per_division(optimize(cands, refs, rules)) == {"D1": 2, "D2": 2}
+
+
+def _brute_force_priorite(cands, refs, rules):
+    per_cand = []
+    for c in cands:
+        opts = [o for o in options(c, refs, rules) if o[0] in rules.engaged_divisions]
+        per_cand.append([None] + [Entry(c.skater_id, d, a, c.gender, "titular") for d, a, _ in opts])
+    best = None
+    for combo in product(*per_cand):
+        comp = [e for e in combo if e is not None]
+        counts = Counter(e.division for e in comp)
+        if any(counts[d] < 2 for d in rules.engaged_divisions):
+            continue
+        if errors(cands, comp, refs, rules):
+            continue
+        ev = evaluate({c.skater_id: c for c in cands}, comp, refs, rules)
+        key = (round(ev.divisions[rules.priority_division]["points"], 2), round(ev.total, 2))
+        if best is None or key > best:
+            best = key
+    return best
+
+
+@pytest.mark.parametrize("seed", range(15))
+def test_priorite_egale_force_brute(seed):
+    cands, refs = _random_case(seed)
+    rules = Rules(max_upgrade=0, engaged_divisions=("D2", "D3"), priority_division="D3")
+    res = optimize(cands, refs, rules)
+    expected = _brute_force_priorite(cands, refs, rules)
+    if expected is None:
+        return
+    ev = evaluate({c.skater_id: c for c in cands}, res.composition, refs, rules)
+    assert (round(ev.divisions["D3"]["points"], 2), res.total) == expected

@@ -64,6 +64,10 @@ def _validated_rules(data: dict) -> dict:
             if not _is_int(value) or value < 1:
                 raise ValueError("Le seuil de fiabilité doit être un entier supérieur ou égal à 1.")
             out[name] = value
+        elif name == "priority_division":
+            if value is not None and value not in DIVISIONS:
+                raise ValueError("Division prioritaire : D1, D2, D3 ou aucune.")
+            out[name] = value
         else:
             raise ValueError(f"Règle inconnue : {name!r}.")
     return out
@@ -81,6 +85,7 @@ def rules_from_data(stored: dict | None) -> Rules:
     return Rules(
         engaged_divisions=tuple(data.get("engaged_divisions", defaults.engaged_divisions)),
         reliability_threshold=data.get("reliability_threshold", defaults.reliability_threshold),
+        priority_division=data.get("priority_division", defaults.priority_division),
     )
 
 
@@ -89,6 +94,7 @@ def rules_dict(rules: Rules) -> dict:
     return {
         "engaged_divisions": list(rules.engaged_divisions),
         "reliability_threshold": rules.reliability_threshold,
+        "priority_division": rules.priority_division,
     }
 
 

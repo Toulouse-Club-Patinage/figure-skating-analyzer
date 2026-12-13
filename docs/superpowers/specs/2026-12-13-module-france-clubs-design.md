@@ -180,12 +180,21 @@ grand, 4 unités sans bonus). Chaque sous-ensemble non vide des divisions engag�
 titulaires chacune), puis le plus de points ; les divisions engagées non remplies sont
 signalées (`shortfalls`). 18 max = 3 × 6, automatique.
 
+Priorité de division (réglage `priority_division`, défaut aucune ; décision du club,
+2026-12-13) : avec une priorité, on maximise d'abord les points de cette division, puis
+le total (gain de la division prioritaire multiplié par 10⁶ dans le flot ; coûts entiers
+en centièmes de point). Le remplissage des divisions reste le premier critère. Le
+classement face aux autres clubs (points challenge du chap. 4-E) n'est pas optimisé :
+les totaux adverses sont trop incertains ; la priorité laisse le coach choisir la
+stratégie.
+
 ### Remplaçants
 
 Heuristique gloutonne du prototype (`scripts/subs.py`), par division : pour chaque
 titulaire, valeur de recours d'un candidat = points qu'il ferait dans la catégorie
 libérée (catégorie choisie sous la contrainte des 2 par catégorie). Si le candidat est
-titulaire d'une autre division (coulissage) : gain − ses points actuels + meilleur
+titulaire d'une division inférieure (coulissage vers le haut seulement : un titulaire de
+D1 n'est jamais remplaçant en D2 ou D3, un titulaire de D2 jamais en D3) : gain − ses points actuels + meilleur
 recomblement de sa place par un non-titulaire (cascade d'un niveau). On ajoute jusqu'à
 6 remplaçants maximisant Σ (meilleur recours + 0,5 × deuxième recours) par titulaire.
 Sortie : catégorie d'engagement, titulaires couverts, cascade éventuelle.
@@ -196,7 +205,7 @@ Nouvelles tables (création auto via `Base.metadata`, colonnes ajoutées via le 
 existant de `database.py`) :
 
 - `france_clubs_seasons` : `season` (unique), `reference_modes` JSON
-  (`{"Novices dames": {"D2": "auto"}}`), `rules` JSON (`engaged_divisions`=[D1,D2,D3], `reliability_threshold`=8 ; les
+  (`{"Novices dames": {"D2": "auto"}}`), `rules` JSON (`engaged_divisions`=[D1,D2,D3], `reliability_threshold`=8, `priority_division`=null ; les
   anciennes clés `allow_r3_in_d1` et `max_upgrade` sont ignorées).
 - `france_clubs_skater_settings` : `season`, `skater_id`, `included` (null = défaut),
   `score_override`, `age_category_override`, `gender_override`, `level_override`,
