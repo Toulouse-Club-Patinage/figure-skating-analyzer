@@ -4,6 +4,7 @@ import { api, type FcEntry, type FcSettingsOverride } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import ClubTabBar from "../components/ClubTabBar";
 import ReferencesTab from "../components/france-clubs/ReferencesTab";
+import SkatersTab from "../components/france-clubs/SkatersTab";
 import { UNSAVED_MESSAGE, type FcTab, type FcWorkspace } from "../components/france-clubs/workspace";
 
 const TABS: { id: FcTab; label: string }[] = [
@@ -141,6 +142,8 @@ export default function FranceClubsPage() {
         </p>
       ) : tab === "references" ? (
         <ReferencesTab season={workspace.season} canWrite={canWrite} />
+      ) : tab === "skaters" ? (
+        <SkatersTab season={workspace.season} canWrite={canWrite} />
       ) : (
         <ComingSoon workspace={workspace} />
       )}
