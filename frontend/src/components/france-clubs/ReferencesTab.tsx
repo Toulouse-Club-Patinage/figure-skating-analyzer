@@ -195,7 +195,7 @@ function ReferencesTable({ season, canWrite }: Props) {
       <div className="flex flex-wrap gap-4 text-[11px] text-on-surface-variant">
         <span>■ gris : référence publiée par la CSNPA</span>
         <span className="text-primary">■ bleu : calcul auto de la saison</span>
-        <span>⚠ moins de {data.threshold} scores</span>
+        <span>⚠ calcul auto sur moins de {data.threshold} scores</span>
         {!canWrite && <span>Lecture seule</span>}
       </div>
     </div>

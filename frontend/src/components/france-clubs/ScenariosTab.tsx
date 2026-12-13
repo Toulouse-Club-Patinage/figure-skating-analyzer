@@ -3,7 +3,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { api, type FcScenario, type FcScenarioSummary } from "../../api/client";
 import { FC_DIVISIONS, formatScore } from "./referenceModes";
 import { diffScenarios } from "./scenarioDiff";
-import { UNSAVED_MESSAGE, type FcWorkspace } from "./workspace";
+import type { FcWorkspace } from "./workspace";
 
 const chip =
   "text-[11px] font-semibold px-2 py-0.5 rounded-md bg-surface-container-high text-on-surface-variant hover:text-on-surface disabled:opacity-50";
@@ -134,8 +134,8 @@ export default function ScenariosTab({ workspace }: { workspace: FcWorkspace }) 
     setMessage(null);
     for (const m of [open, rename, remove, apply]) m.reset();
   };
-  const onOpen = (s: FcScenarioSummary) => {
-    if (dirty && !window.confirm(UNSAVED_MESSAGE)) return;
+  const onOpen = async (s: FcScenarioSummary) => {
+    if (dirty && !(await workspace.confirmUnsaved())) return;
     resetMessages();
     open.mutate({ season, id: s.id });
   };

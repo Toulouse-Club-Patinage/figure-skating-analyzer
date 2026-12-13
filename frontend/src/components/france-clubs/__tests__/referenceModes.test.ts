@@ -63,6 +63,12 @@ describe("bascule et avertissement", () => {
     expect(showWarning(cells[2])).toBe(true);
   });
 
+  it("⚠ seulement sur une case en calcul auto, pas en CSNPA", () => {
+    const fewCsnpa = cell("Novices dames", "D3", { auto_count: 3, reliable: false, mode: "csnpa" });
+    expect(showWarning(fewCsnpa)).toBe(false);
+    expect(showWarning({ ...fewCsnpa, mode: "auto" })).toBe(true);
+  });
+
   it("texte d'avertissement avec le seuil reçu", () => {
     expect(warningText(3, 8)).toBe(
       "Calcul peu fiable : seulement 3 scores de libre dans cette catégorie (seuil : 8).",

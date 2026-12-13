@@ -51,7 +51,11 @@ entraîneurs et bureau.
   inutilisables par le MCP.
 
 Choix de Julien : A. Une alerte « modifications non enregistrées » protège la
-composition en cours (perdue au rechargement sinon).
+composition en cours (perdue au rechargement sinon) : fenêtre de confirmation modale
+avant de changer de saison, de proposer l'équipe idéale, d'ouvrir un scénario, de
+suivre un lien interne (barre latérale comprise) ou de se déconnecter ;
+`beforeunload` pour le rechargement et la fermeture de l'onglet. Le bouton Précédent
+du navigateur n'est pas couvert.
 
 ## Règles métier
 
@@ -137,7 +141,7 @@ même catégorie jusqu'à 48 h avant le premier jour (Book 4-D-1).
 Pour chaque case : `csnpa` = `AppSettings.default_team_medians` (à défaut
 `DEFAULT_MEDIANS`) ; `auto` = `mean` et `count` de `compute_reference_scores(season,
 default_until(season))`. Mode par case `csnpa` (défaut) ou `auto`. `auto` impossible
-si `count = 0` (bascule inactive) ; ⚠ si `count < reliability_threshold` (défaut 8),
+si `count = 0` (bascule inactive) ; ⚠ sur une case **en mode auto** si `count < reliability_threshold` (défaut 8),
 info-bulle « Calcul peu fiable : seulement n scores… ». Libellé UI : **CSNPA**, jamais
 « Paramètres ».
 

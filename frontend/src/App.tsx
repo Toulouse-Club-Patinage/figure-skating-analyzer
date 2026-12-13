@@ -304,6 +304,7 @@ function AuthenticatedLayout() {
                 <span className="material-symbols-outlined text-xl">account_circle</span>
               </Link>
               <button
+                data-leave-guard
                 onClick={logout}
                 className="text-on-surface-variant hover:text-error transition-colors"
                 title="Déconnexion"
@@ -325,6 +326,7 @@ function AuthenticatedLayout() {
                 <span className="w-2 h-2 rounded-full bg-orange-500 shrink-0" title="Changement de mot de passe requis" />
               )}
               <button
+                data-leave-guard
                 onClick={logout}
                 className="text-on-surface-variant hover:text-error transition-colors shrink-0"
                 title="Déconnexion"

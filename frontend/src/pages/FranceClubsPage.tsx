@@ -3,11 +3,19 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type FcEntry, type FcScenarioPayload, type FcSubstitutes } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import ClubTabBar from "../components/ClubTabBar";
+import { useConfirmDialog } from "../components/ConfirmDialog";
 import ReferencesTab from "../components/france-clubs/ReferencesTab";
 import ScenariosTab from "../components/france-clubs/ScenariosTab";
 import SkatersTab from "../components/france-clubs/SkatersTab";
 import TeamTab from "../components/france-clubs/TeamTab";
-import { UNSAVED_MESSAGE, type FcTab, type FcWorkspace } from "../components/france-clubs/workspace";
+import {
+  UNSAVED_CONFIRM,
+  UNSAVED_MESSAGE,
+  UNSAVED_TITLE,
+  type FcTab,
+  type FcWorkspace,
+} from "../components/france-clubs/workspace";
+import { useLeaveGuard } from "../utils/leaveGuard";
 
 const TABS: { id: FcTab; label: string }[] = [
   { id: "references", label: "Références" },
@@ -51,15 +59,19 @@ export default function FranceClubsPage() {
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirty]);
 
-  const confirmLeave = () => !dirty || window.confirm(UNSAVED_MESSAGE);
+  const { ask, dialog } = useConfirmDialog();
+  const confirmUnsaved = () =>
+    ask({ title: UNSAVED_TITLE, message: UNSAVED_MESSAGE, confirmLabel: UNSAVED_CONFIRM });
+  // Liens (barre latérale, onglets Club…) et déconnexion : confirmation avant de quitter.
+  useLeaveGuard(dirty, confirmUnsaved);
 
   // Changer de sous-onglet ne perd rien : la composition est conservée ici.
   const changeTab = (next: FcTab) => {
     if (next !== tab) setTab(next);
   };
 
-  const changeSeason = (next: string) => {
-    if (next === season || !confirmLeave()) return;
+  const changeSeason = async (next: string) => {
+    if (next === season || (dirty && !(await confirmUnsaved()))) return;
     setSelectedSeason(next);
     setComposition([]);
     setScenario(null);
@@ -87,12 +99,13 @@ export default function FranceClubsPage() {
         proposals,
         setProposals,
         openTab: setTab,
+        confirmUnsaved,
       }
     : null;
 
   return (
     <div className="p-6 space-y-6 font-body">
-      <ClubTabBar onNavigate={confirmLeave} />
+      <ClubTabBar />
       <div>
         <h1 className="text-2xl font-extrabold font-headline text-on-surface">France Clubs</h1>
         <p className="text-sm text-on-surface-variant mt-1">
@@ -149,6 +162,7 @@ export default function FranceClubsPage() {
       ) : (
         <ScenariosTab workspace={workspace} />
       )}
+      {dialog}
     </div>
   );
 }

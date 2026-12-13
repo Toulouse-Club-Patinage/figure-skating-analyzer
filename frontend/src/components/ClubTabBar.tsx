@@ -6,12 +6,7 @@ const tabs = [
   { to: "/club/france-clubs", label: "France Clubs" },
 ];
 
-interface Props {
-  /** Appelé avant de suivre un lien ; `false` annule la navigation (modifications non enregistrées). */
-  onNavigate?: () => boolean;
-}
-
-export default function ClubTabBar({ onNavigate }: Props = {}) {
+export default function ClubTabBar() {
   const { pathname } = useLocation();
   return (
     <div data-tour="club-onglets" className="flex gap-0 mb-6">
@@ -21,9 +16,6 @@ export default function ClubTabBar({ onNavigate }: Props = {}) {
           <Link
             key={tab.to}
             to={tab.to}
-            onClick={(e) => {
-              if (onNavigate && !active && !onNavigate()) e.preventDefault();
-            }}
             className={`px-5 py-2 text-sm font-semibold transition-colors border-b-2 ${
               active
                 ? "text-primary border-primary"

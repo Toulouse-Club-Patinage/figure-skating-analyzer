@@ -10,8 +10,9 @@ export type FcTab = "references" | "skaters" | "team" | "scenarios";
  * - `scenario` : instantané du scénario ouvert (null sinon). L'onglet Équipe en
  *   déduit à chaque rendu, avec les réglages partagés COURANTS, les réglages à
  *   envoyer (`scenarioToSettings`), sans écrire les réglages partagés.
- * - `dirty` : modifications non enregistrées ; la page demande confirmation avant
- *   de changer de sous-onglet ou de saison et pose un `beforeunload`.
+ * - `dirty` : modifications non enregistrées ; la page demande confirmation
+ *   (fenêtre modale) avant de changer de saison ou de quitter la page par un lien
+ *   ou la déconnexion, et pose un `beforeunload`.
  * - `saved` : composition de référence (dernier optimum, scénario ouvert ou
  *   enregistré) ; `dirty` = la composition en diffère (`isDirty`).
  * - `proposals` : dernière proposition de remplaçants (sous-titres « couvre … »).
@@ -32,7 +33,11 @@ export interface FcWorkspace {
   proposals: FcSubstitutes | null;
   setProposals: (p: FcSubstitutes | null) => void;
   openTab: (tab: FcTab) => void;
+  /** Fenêtre de confirmation « modifications non enregistrées » ; `true` = abandonner. */
+  confirmUnsaved: () => Promise<boolean>;
 }
 
+export const UNSAVED_TITLE = "Modifications non enregistrées";
 export const UNSAVED_MESSAGE =
   "La composition en cours n'est pas enregistrée. Abandonner les modifications ?";
+export const UNSAVED_CONFIRM = "Abandonner les modifications";

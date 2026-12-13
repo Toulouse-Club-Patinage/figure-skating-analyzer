@@ -28,7 +28,7 @@ import {
 import { FC_DIVISIONS, formatScore } from "./referenceModes";
 import { DEFAULT_RULES, scenarioToSettings } from "./scenarioDiff";
 import { levelLabel } from "./sliderBounds";
-import { UNSAVED_MESSAGE, type FcWorkspace } from "./workspace";
+import type { FcWorkspace } from "./workspace";
 
 const MAX_SUBSTITUTES = 6;
 const MAX_TITULARS = 18;
@@ -334,8 +334,8 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
     substitutes.reset();
     save.reset();
   };
-  const proposeIdeal = () => {
-    if (!settings || (dirty && !window.confirm(UNSAVED_MESSAGE))) return;
+  const proposeIdeal = async () => {
+    if (!settings || (dirty && !(await workspace.confirmUnsaved()))) return;
     resetMessages();
     optimize.mutate({ season, settings });
   };

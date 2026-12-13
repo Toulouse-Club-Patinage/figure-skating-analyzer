@@ -28,9 +28,9 @@ export function canToggle(cell: FcReferenceCell): boolean {
   return cell.auto_count > 0;
 }
 
-/** ⚠ : des scores existent mais trop peu pour un calcul fiable. */
+/** ⚠ : case en calcul auto, avec des scores mais trop peu pour un calcul fiable. */
 export function showWarning(cell: FcReferenceCell): boolean {
-  return cell.auto_count > 0 && !cell.reliable;
+  return cell.mode === "auto" && cell.auto_count > 0 && !cell.reliable;
 }
 
 export function warningText(count: number, threshold: number): string {
