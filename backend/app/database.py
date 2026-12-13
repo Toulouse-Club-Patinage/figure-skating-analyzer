@@ -250,6 +250,17 @@ async def _delete_france_clubs_settings(session, skater_id: int) -> None:
     )
 
 
+async def _delete_french_ranking_candidates(session, skater_id: int) -> None:
+    """Supprime les candidats de rapprochement French Ranking d'un patineur avant sa
+    suppression (même raison que `_delete_france_clubs_settings`)."""
+    from sqlalchemy import delete
+    from app.models.french_ranking_link_candidate import FrenchRankingLinkCandidate
+
+    await session.execute(
+        delete(FrenchRankingLinkCandidate).where(FrenchRankingLinkCandidate.skater_id == skater_id)
+    )
+
+
 async def _merge_pair_skaters() -> None:
     """Merge old-format pair skater records into the correct format.
 
@@ -328,6 +339,7 @@ async def _merge_pair_skaters() -> None:
 
                 # Réglages France Clubs : la table n'a pas de FK appliquée (pas de PRAGMA)
                 await _delete_france_clubs_settings(session, old.id)
+                await _delete_french_ranking_candidates(session, old.id)
                 await session.delete(old)
             else:
                 # No new-format record — just fix the old one in place
@@ -351,6 +363,7 @@ async def _merge_pair_skaters() -> None:
         if orphans:
             for orphan in orphans:
                 await _delete_france_clubs_settings(session, orphan.id)
+                await _delete_french_ranking_candidates(session, orphan.id)
                 await session.delete(orphan)
             await session.commit()
             logger.info("Deleted %d orphaned skater records", len(orphans))

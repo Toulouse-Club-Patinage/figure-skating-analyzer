@@ -115,6 +115,19 @@ def _orphan_skater_query():
     )
 
 
+async def delete_orphan_skaters(session: AsyncSession) -> int:
+    """Supprime les patineurs orphelins et leurs lignes dépendantes (réglages France Clubs,
+    candidats French Ranking) ; renvoie le nombre de patineurs supprimés. Sans commit."""
+    from app.database import _delete_france_clubs_settings, _delete_french_ranking_candidates
+
+    orphans = (await session.execute(_orphan_skater_query())).scalars().all()
+    for orphan in orphans:
+        await _delete_france_clubs_settings(session, orphan.id)
+        await _delete_french_ranking_candidates(session, orphan.id)
+        await session.delete(orphan)
+    return len(orphans)
+
+
 _SCORE_VALUE_FIELDS = ("total_score", "technical_score", "component_score", "deductions")
 
 
@@ -359,11 +372,7 @@ async def run_import(session: AsyncSession, competition_id: int, force: bool = F
     await session.commit()
 
     # Clean up orphaned skaters (no scores and no category results)
-    orphan_stmt = _orphan_skater_query()
-    orphans = (await session.execute(orphan_stmt)).scalars().all()
-    for orphan in orphans:
-        await session.delete(orphan)
-    if orphans:
+    if await delete_orphan_skaters(session):
         await session.commit()
 
     return {"competition_id": competition_id, **import_log, "changes": changes}
