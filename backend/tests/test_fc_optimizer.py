@@ -42,7 +42,7 @@ def _random_case(seed):
     refs = {(d, a, g): float(rng.randint(20, 50)) for d in ALL_DIVS
             for a in ("Minime", "Novice", "Junior") for g in ("F", "H")}
     cands = [cand(i, age=rng.choice(["Minime", "Novice", "Junior"]), gender=rng.choice("FH"),
-                  level=rng.choice(["R", "R", "R3", "F", "N"]), score=float(rng.randint(10, 60)))
+                  level=rng.choice(["R", "R", "R", "F", "N"]), score=float(rng.randint(10, 60)))
              for i in range(1, 7)]
     return cands, refs
 
@@ -163,7 +163,7 @@ def test_composition_sortie_conforme():
     refs = {(d, a, g): float(rng.randint(20, 50)) for d in ALL_DIVS
             for a in ("Poussin", "Benjamin", "Minime", "Novice", "Junior", "Senior") for g in ("F", "H")}
     cands = [cand(i, age=rng.choice(["Poussin", "Benjamin", "Minime", "Novice", "Junior", "Senior"]),
-                  gender=rng.choice("FFH"), level=rng.choice(["N", "F", "R", "R", "R3"]),
+                  gender=rng.choice("FFH"), level=rng.choice(["N", "F", "R", "R", "R"]),
                   score=float(rng.randint(10, 90)))
              for i in range(1, 41)]
     rules = Rules()
@@ -215,7 +215,7 @@ def test_force_brute_trois_divisions_avec_manques():
         refs = {(d, a, g): float(rng.randint(10, 50)) for d in ALL_DIVS
                 for a in ("Novice", "Junior") for g in ("F", "H")}
         cands = [cand(i, age=rng.choice(["Novice", "Junior"]), gender=rng.choice("FH"),
-                      level=rng.choice(["R", "R", "R3", "F", "N"]), score=float(rng.randint(10, 60)))
+                      level=rng.choice(["R", "R", "R", "F", "N"]), score=float(rng.randint(10, 60)))
                  for i in range(1, 6)]
         filled, total = _brute_force_divisions(cands, refs, rules)
         result = optimize(cands, refs, rules)

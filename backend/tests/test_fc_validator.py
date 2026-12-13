@@ -72,8 +72,8 @@ def test_division_hors_filiere():
     assert rules_of(ev) == ["division_hors_filiere"]
 
 
-def test_r3_en_d1_toujours_permis():
-    ev = run([cand(1, level="R3"), cand(2)], [tit(1, "D1"), tit(2, "D1")])
+def test_regional_en_d1_toujours_permis():
+    ev = run([cand(1, level="R"), cand(2)], [tit(1, "D1"), tit(2, "D1")])
     assert ev.violations == []
 
 

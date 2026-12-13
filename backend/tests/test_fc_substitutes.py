@@ -35,21 +35,21 @@ def test_remplacant_couvre_titulaire_meme_categorie():
 def test_coulissage_avec_cascade():
     refs = {("D1", "Novice", "F"): 40.0, ("D2", "Novice", "F"): 30.0}
     cands = [cand(1, score=40.0), cand(2, score=40.0), cand(3, score=60.0), cand(4, score=20.0),
-             cand(5, level="R3", score=30.0)]
+             cand(5, level="R", score=30.0)]
     titulars = [tit(1, "D1"), tit(2, "D1"), tit(3, "D2"), tit(4, "D2")]
     result = propose_substitutes(cands, titulars, refs, Rules())
     proposals, coverage = result["D1"]
     by_id = {p.skater_id: p for p in proposals}
-    assert by_id[5].titular_elsewhere is None  # R3 : la D1 est possible, remplaçant direct
+    assert by_id[5].titular_elsewhere is None  # régionale : la D1 est possible, remplaçant direct
     p4 = by_id[4]
     assert p4.titular_elsewhere == "D2 Novice F"
-    # 5,0 en D1 − 6,67 perdus en D2 + 10,0 de la R3 qui reprend sa place
+    # 5,0 en D1 − 6,67 perdus en D2 + 10,0 de la régionale qui reprend sa place
     cover = next(c for c in p4.covers if c.titular_id == 1)
     assert cover.points == 8.33
     assert cover.cascade == ("D2", 5, 10.0)
     slot1 = next(s for s in coverage if s.titular_id == 1)
     assert (slot1.best_id, slot1.best_points) == (4, 8.33)
-    # La R3 non titulaire couvre directement les titulaires de D1.
+    # La régionale non titulaire couvre directement les titulaires de D1.
     assert {c.titular_id for c in by_id[5].covers} == {1, 2}
 
 
@@ -113,7 +113,7 @@ def test_as_entries_conforme():
     refs = {(d, a, g): float(rng.randint(20, 50)) for d in ("D1", "D2", "D3")
             for a in AGES for g in ("F", "H")}
     cands = [cand(i, age=rng.choice(AGES), gender=rng.choice("FFH"),
-                  level=rng.choice(["N", "F", "R", "R", "R3"]), score=float(rng.randint(10, 90)))
+                  level=rng.choice(["N", "F", "R", "R", "R"]), score=float(rng.randint(10, 90)))
              for i in range(1, 41)]
     rules = Rules()
     titulars = optimize(cands, refs, rules).composition

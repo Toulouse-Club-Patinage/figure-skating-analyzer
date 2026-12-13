@@ -8,7 +8,7 @@ from typing import Literal
 AGES: tuple[str, ...] = ("Poussin", "Benjamin", "Minime", "Novice", "Junior", "Senior")
 DIVISIONS: tuple[str, ...] = ("D1", "D2", "D3")
 
-Level = Literal["N", "F", "R", "R3"]
+Level = Literal["N", "F", "R"]  # R : régional (R1, R2 et R3 confondus)
 Gender = Literal["F", "H"]
 Role = Literal["titular", "substitute"]
 

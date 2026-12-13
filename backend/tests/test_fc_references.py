@@ -174,7 +174,7 @@ async def test_upsert_skater_setting(db_session):
 
 @pytest.mark.parametrize("data", [
     {"age_category_override": "Adulte"}, {"gender_override": "X"},
-    {"level_override": "R2"}, {"score_override": -3}, {"score_override": "abc"},
+    {"level_override": "R2"}, {"level_override": "R3"}, {"score_override": -3}, {"score_override": "abc"},
     {"d1_exception": True}, {"inconnu": 1},
 ])
 async def test_upsert_skater_setting_invalide(db_session, data):

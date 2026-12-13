@@ -17,7 +17,7 @@ from app.services.france_clubs.types import AGES, DIVISIONS, Rules
 from app.services.team_scoring import DEFAULT_MEDIANS
 
 REFERENCE_MODES = ("csnpa", "auto")
-LEVELS = ("N", "F", "R", "R3")
+LEVELS = ("N", "F", "R")
 GENDERS = ("F", "H")
 # Anciennes règles devenues fixes (R3 toujours permis en D1, surclassement d'une
 # catégorie au plus) : ignorées en lecture comme en écriture, y compris dans les
@@ -187,7 +187,7 @@ def _validated_skater_setting(data: dict) -> dict:
                 raise ValueError(f"Sexe inconnu : {value!r} (F ou H).")
         elif name == "level_override":
             if value is not None and value not in LEVELS:
-                raise ValueError(f"Niveau inconnu : {value!r} (N, F, R ou R3).")
+                raise ValueError(f"Niveau inconnu : {value!r} (N, F ou R).")
         else:
             raise ValueError(f"Réglage inconnu : {name!r}.")
         out[name] = value

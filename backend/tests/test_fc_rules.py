@@ -39,7 +39,8 @@ def test_age_category_depend_de_la_saison():
 
 @pytest.mark.parametrize("lvl,fil,expected", [
     (None, "Nationale", "N"), ("R2", "Fédérale", "F"), ("R1", "Régionale", "R"),
-    ("R3 B", "Régionale", "R3"), ("R3 A", None, "R3"), ("National", None, "N"),
+    ("R3 B", "Régionale", "R"), ("R3 A", None, "R"), ("National", None, "N"),
+    ("R3 B", "Régional 3", "R"), (None, "Régional 1", "R"),
     ("Fédéral", None, "F"), (None, None, None), ("R2", None, "R"),
     ("R1", "REGIONALE", "R"), (None, "Régionale", "R"),
 ])
@@ -51,8 +52,6 @@ def test_allowed_divisions():
     assert allowed_divisions(cand(level="N"), Rules()) == ("D1",)
     assert allowed_divisions(cand(level="F"), Rules()) == ("D1", "D2")
     assert allowed_divisions(cand(level="R"), Rules()) == DIVISIONS
-    # Un R3 peut toujours patiner en D1 (décision du club, pas de réglage).
-    assert allowed_divisions(cand(level="R3"), Rules()) == DIVISIONS
     assert allowed_divisions(cand(level=None), Rules()) == ()
 
 

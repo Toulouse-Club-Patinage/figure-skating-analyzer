@@ -199,7 +199,10 @@ async def _build(session: AsyncSession, season: str, rules: Rules) -> list[Roste
         level_source = last_cur or last_pre
         computed_level = level_from(level_source.skating_level if level_source else None,
                                     filiere)
-        level = (setting.level_override if setting else None) or computed_level
+        override = setting.level_override if setting else None
+        if override == "R3":  # enregistré avant la fusion des niveaux régionaux
+            override = "R"
+        level = override or computed_level
 
         # Profil N-1 : niveau déduit des seuls scores N-1 (la filière n'a pas de saison),
         # catégorie via la date de naissance appliquée à N-1.

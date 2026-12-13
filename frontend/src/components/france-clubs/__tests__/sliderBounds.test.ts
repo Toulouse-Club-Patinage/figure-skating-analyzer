@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampScore, isAdjusted, levelLabel, markerPercent, scoreSource } from "../sliderBounds";
+import { FC_LEVELS, clampScore, isAdjusted, levelLabel, markerPercent, scoreSource } from "../sliderBounds";
 
 describe("clampScore", () => {
   it("borne à [0, max] et arrondit au dixième", () => {
@@ -42,7 +42,9 @@ describe("levelLabel", () => {
     expect(levelLabel("N")).toBe("National");
     expect(levelLabel("F")).toBe("Fédéral");
     expect(levelLabel("R")).toBe("Régional");
-    expect(levelLabel("R3")).toBe("Régional R3");
+  });
+  it("un seul niveau régional (R1, R2, R3 confondus)", () => {
+    expect(FC_LEVELS).toEqual(["N", "F", "R"]);
     expect(levelLabel(null)).toBe("—");
   });
 });

@@ -87,12 +87,13 @@ surclassement de plus d'une catégorie → erreur.
 |---|---|
 | National | D1 |
 | Fédéral | D1, D2 |
-| Régional (R1, R2 ; **R1 Minime compris**) | D1, D2, D3 |
-| Régional R3 (A/B/C) | D1, D2, D3 (toujours possible, ni règle ni exception) |
+| Régional (R1, R2, R3 A/B/C ; **R1 Minime compris**) | D1, D2, D3 (toujours possible, ni règle ni exception) |
 
-Niveau de la saison : filière du French Ranking (Nationale/Fédérale/Régionale), précisé
-R1/R2/R3 par le `skating_level` du score le plus récent de la saison en cours (sinon de
-la précédente). Surchargeable à la main.
+Un seul niveau régional : R1, R2 et R3 sont confondus (décision du club, 2026-12-13).
+Niveau de la saison : filière du French Ranking (Nationale/Fédérale/Régionale, y compris
+« Régional 1/2/3 »), sinon déduit du `skating_level` du score le plus récent de la saison
+en cours (sinon de la précédente). Surchargeable à la main (N, F ou R ; une ancienne
+surcharge « R3 » est lue comme R).
 
 Attention : pour l'**éligibilité**, les R1 Minimes sont régionaux ; pour le **calcul
 des références** (service existant), leurs scores comptent en D2. Les deux ne se
@@ -152,7 +153,7 @@ patineur, hors catégories adultes, toutes compétitions (France Clubs incluses)
 - Saison précédente : moyenne pondérée, poids = mois écoulés depuis septembre
   (septembre = 1 … juin = 10, minimum 1), date = `event_date` sinon date de compétition.
 - Saison en cours : moyenne simple.
-- Mélange : 50/50 si même niveau (N / F / R / R3) **et** même catégorie d'âge France
+- Mélange : 50/50 si même niveau (N / F / R) **et** même catégorie d'âge France
   Clubs que la saison précédente ; sinon saison en cours seule ; saison précédente
   seule s'il n'a pas encore patiné cette saison ; aucun score → pas d'estimation.
 - Niveau et catégorie de la saison précédente : déduits de ses scores (`skating_level`)
@@ -223,8 +224,12 @@ classement au French Ranking : badge sur la ligne si non rapproché.
 Service `services/french_ranking/linking.py`, réutilisant `resolve_skater` :
 pour chaque entrée du cache appartenant au club, `exact` → `Skater.licence_number`
 renseigné s'il est vide ; `ambiguous` → candidat `pending` ; `absent` → rien (pas de
-création de patineur). Déclenché par un bouton admin (Réglages › French Ranking) et
-après chaque rafraîchissement du cache. Fiche patineur : badge French Ranking (licence,
+création de patineur). Déclenché par le bouton admin « Retélécharger et rapprocher »
+(Administration › Général › Classement national), qui retélécharge d'abord le classement
+depuis l'URL configurée (502 et classement précédent conservé si le téléchargement
+échoue), et après chaque rafraîchissement du cache. La même section affiche l'URL
+utilisée, la date du dernier téléchargement et le nombre de licences
+(`GET /api/admin/french-ranking/status`). Fiche patineur : badge French Ranking (licence,
 filière, catégorie France Clubs de la saison), jamais la date de naissance.
 
 ## API

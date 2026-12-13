@@ -58,24 +58,21 @@ def _level_from_skating(skating_level: str | None) -> Level | None:
         return "N"
     if s == "Fédéral":
         return "F"
-    if s.startswith("R3"):
-        return "R3"
-    if s in ("R1", "R2"):
-        return "R"
+    if s in ("R1", "R2") or s.startswith("R3"):
+        return "R"  # R1, R2 et R3 : un seul niveau régional
     return None
 
 
 def level_from(skating_level: str | None, filiere: str | None) -> Level | None:
-    """Niveau de la saison : filière nationale/fédérale prioritaire, sinon précisée par le score."""
+    """Niveau de la saison : filière French Ranking prioritaire, sinon déduit du score."""
     fil = _fold(filiere) if filiere else ""
     if fil.startswith("nation"):
         return "N"
     if fil.startswith("fede"):
         return "F"
-    from_score = _level_from_skating(skating_level)
     if fil.startswith("region"):
-        return from_score if from_score in ("R", "R3") else "R"
-    return from_score
+        return "R"
+    return _level_from_skating(skating_level)
 
 
 def allowed_divisions(c: Candidate, rules: Rules) -> tuple[str, ...]:
@@ -83,8 +80,8 @@ def allowed_divisions(c: Candidate, rules: Rules) -> tuple[str, ...]:
         return ("D1",)
     if c.level == "F":
         return ("D1", "D2")
-    if c.level in ("R", "R3"):
-        return DIVISIONS  # un R3 peut toujours patiner en D1
+    if c.level == "R":
+        return DIVISIONS  # un régional (R1, R2 ou R3) peut toujours patiner en D1
     return ()
 
 

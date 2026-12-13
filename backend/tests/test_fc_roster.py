@@ -3,6 +3,7 @@
 from dataclasses import asdict
 from datetime import date
 
+from app.models.france_clubs import FranceClubsSkaterSetting
 from app.services.france_clubs import settings_store
 from app.services.france_clubs.roster import build_roster, load_context
 from app.services.team_scoring import DEFAULT_MEDIANS
@@ -65,9 +66,9 @@ async def test_sexe_et_niveau_depuis_le_score(db_session):
     await fs(db_session, s, await comp(db_session), 30.0, level="R3 B", gender="F")
     await db_session.commit()
     row = (await build_roster(db_session, SEASON))[0]
-    assert row.candidate.gender == "F" and row.candidate.level == "R3"
+    assert row.candidate.gender == "F" and row.candidate.level == "R"  # R3 = régional
     assert row.candidate.age_category is None and row.linked is False
-    assert row.allowed_divisions == ("D1", "D2", "D3")  # R3 : D1 toujours possible
+    assert row.allowed_divisions == ("D1", "D2", "D3")  # régional : D1 toujours possible
     assert row.included is True  # score cette saison
 
 
@@ -139,6 +140,17 @@ async def test_override_score(db_session):
     assert row.candidate.age_category == "Minime"
     assert row.included is False
     assert row.overrides["age_category_override"] == "Minime"
+
+
+async def test_ancienne_surcharge_r3_lue_comme_regional(db_session):
+    """Un niveau « R3 » enregistré avant la fusion des niveaux régionaux vaut « R »."""
+    await seed_club(db_session)
+    s = await skater(db_session, "Lou")
+    await fs(db_session, s, await comp(db_session), 30.0, level="National")
+    db_session.add(FranceClubsSkaterSetting(season=SEASON, skater_id=s.id, level_override="R3"))
+    await db_session.commit()
+    row = (await build_roster(db_session, SEASON))[0]
+    assert row.candidate.level == "R"
 
 
 async def test_load_context(db_session):

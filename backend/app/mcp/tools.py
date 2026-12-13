@@ -206,7 +206,7 @@ def register_tools(server: MCPServer) -> None:
         contraintes du Book CSNPA (chap. 4-D-1) : 2 à 6 titulaires par division engagée,
         2 au plus par catégorie et par division, 18 au total, une seule division par
         titulaire, division compatible avec le niveau (National D1, Fédéral D1-D2, Régional
-        et R3 D1-D3), surclassement d'une catégorie au plus. Le résultat donne la composition (titulaires
+        — R1, R2, R3 confondus — D1-D3), surclassement d'une catégorie au plus. Le résultat donne la composition (titulaires
         puis remplaçants proposés, 6 max par division), le total, les divisions non remplies
         (`shortfalls`), les remplaçants (`substitutes`, avec coulissage) et l'évaluation
         détaillée (points par entrée et par division, non-conformités). Il dépend des

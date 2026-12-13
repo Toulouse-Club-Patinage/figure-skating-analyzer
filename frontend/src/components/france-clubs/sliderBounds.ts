@@ -27,12 +27,11 @@ const LEVEL_LABELS: Record<FcLevel, string> = {
   N: "National",
   F: "Fédéral",
   R: "Régional",
-  R3: "Régional R3",
 };
 
 export function levelLabel(level: FcLevel | null): string {
   return level ? LEVEL_LABELS[level] : "—";
 }
 
-export const FC_LEVELS: FcLevel[] = ["N", "F", "R", "R3"];
+export const FC_LEVELS: FcLevel[] = ["N", "F", "R"];
 export const FC_AGES = ["Poussin", "Benjamin", "Minime", "Novice", "Junior", "Senior"] as const;

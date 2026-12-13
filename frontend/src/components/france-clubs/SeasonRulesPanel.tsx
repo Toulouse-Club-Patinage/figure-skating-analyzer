@@ -11,7 +11,7 @@ interface Props {
 
 /**
  * Règles de la saison (divisions engagées, seuil de fiabilité du calcul auto).
- * Le R3 en D1 est toujours permis et le surclassement limité à une catégorie :
+ * Un régional peut toujours patiner en D1 et le surclassement limité à une catégorie :
  * ce ne sont pas des réglages. Chaque changement est envoyé aussitôt (seulement le champ modifié) ;
  * en cas d'échec, les valeurs du serveur sont réaffichées avec le message d'erreur.
  */
