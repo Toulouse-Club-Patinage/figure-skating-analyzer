@@ -32,6 +32,7 @@ import {
 } from "../utils/elementClassifier";
 import { useAuth } from "../auth/AuthContext";
 import { seasonDateRange } from "../utils/season";
+import { frenchRankingBadges } from "../utils/frenchRanking";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function avg(arr: number[]) {
@@ -568,6 +569,18 @@ export default function SkaterAnalyticsPage() {
                 ].filter(Boolean).join(" · ")}
                 {skater?.birth_year ? ` · ${skater.birth_year}` : ""}
               </p>
+              {frenchRankingBadges(skater?.french_ranking, config?.current_season).length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {frenchRankingBadges(skater?.french_ranking, config?.current_season).map((b) => (
+                    <span
+                      key={b}
+                      className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-white/15 text-white whitespace-nowrap"
+                    >
+                      {b}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
           <div className="flex flex-wrap gap-3 shrink-0 items-center">

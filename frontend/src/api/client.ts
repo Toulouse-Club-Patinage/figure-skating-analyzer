@@ -274,6 +274,28 @@ export interface Skater {
   birth_year: number | null;
   training_tracked: boolean;
   manual_create: boolean;
+  /** Présent sur `GET /skaters/{id}` : profil French Ranking (jamais la date de naissance). */
+  french_ranking?: FrenchRankingProfile | null;
+}
+
+export interface FrenchRankingProfile {
+  licence_number: string;
+  filiere: string | null;
+  age_category: string | null; // catégorie France Clubs de la saison en cours
+}
+
+export interface FrLinkReport {
+  linked: number;
+  pending: number;
+}
+
+export interface FrLinkCandidate {
+  id: number;
+  licence_number: string;
+  ranking_name: string | null;
+  ranking_club: string | null;
+  skater_id: number;
+  skater_name: string;
 }
 
 export interface ImportResult {
@@ -1421,6 +1443,14 @@ export const api = {
         if (!res.ok) throw new Error(`${res.status} ${res.statusText}: ${await res.text()}`);
         return res.json();
       },
+    },
+    frenchRanking: {
+      link: () => request<FrLinkReport>("/admin/french-ranking/link", { method: "POST" }),
+      candidates: () => request<FrLinkCandidate[]>("/admin/french-ranking/link-candidates"),
+      accept: (candidateId: number) =>
+        request<unknown>(`/admin/french-ranking/link-candidates/${candidateId}/accept`, { method: "POST" }),
+      ignore: (candidateId: number) =>
+        request<unknown>(`/admin/french-ranking/link-candidates/${candidateId}/ignore`, { method: "POST" }),
     },
     recalculateClubs: () =>
       request<{ status: string; skaters_updated: number }>("/admin/recalculate-clubs", { method: "POST" }),
