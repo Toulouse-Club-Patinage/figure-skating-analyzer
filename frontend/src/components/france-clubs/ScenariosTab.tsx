@@ -107,7 +107,7 @@ export default function ScenariosTab({ workspace }: { workspace: FcWorkspace }) 
     mutationFn: (v: { season: string; id: number }) => api.franceClubs.scenarios.get(v.season, v.id),
     onSuccess: (scenario, v) => {
       if (v.season !== seasonRef.current) return;
-      applyScenario(workspace, scenario.payload);
+      applyScenario(workspace, scenario);
     },
   });
   const rename = useMutation({
@@ -115,12 +115,14 @@ export default function ScenariosTab({ workspace }: { workspace: FcWorkspace }) 
     onSuccess: (sc) => {
       setRenaming(null);
       refresh(sc.id);
+      if (workspace.openScenario?.id === sc.id) workspace.setOpenScenario({ id: sc.id, name: sc.name });
     },
   });
   const remove = useMutation({
     mutationFn: (id: number) => api.franceClubs.scenarios.remove(season, id),
     onSuccess: (_r, id) => {
       setChecked((c) => c.filter((x) => x !== id));
+      if (workspace.openScenario?.id === id) workspace.setOpenScenario(null);
       qc.removeQueries({ queryKey: ["fc-scenario", season, id] });
       refresh();
     },

@@ -299,6 +299,8 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
     setSaved,
     proposals,
     setProposals,
+    openScenario,
+    setOpenScenario,
   } = workspace;
   const qc = useQueryClient();
 
@@ -370,6 +372,7 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
       setProposals(r.substitutes);
       setDirty(false);
       setMenu(null);
+      setOpenScenario(null); // nouvelle équipe : plus le scénario ouvert
     },
   });
   const substitutes = useMutation({
@@ -386,13 +389,28 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
   const save = useMutation({
     mutationFn: (v: { season: string; name: string; composition: FcEntry[]; payload: FcScenarioPayload }) =>
       api.franceClubs.scenarios.create(v.season, { name: v.name, payload: v.payload }),
-    onSuccess: (_r, v) => {
+    onSuccess: (created, v) => {
       qc.invalidateQueries({ queryKey: ["fc-scenarios", v.season] });
       if (!current(v.season)) return;
       setSaved(v.composition);
       setDirty(false);
       setNaming(false);
       setScenarioName("");
+      setOpenScenario({ id: created.id, name: created.name }); // le nouveau scénario est ouvert
+    },
+  });
+  // Enregistrement sur place du scénario ouvert.
+  const update = useMutation({
+    mutationFn: (v: { season: string; id: number; composition: FcEntry[]; payload: FcScenarioPayload }) =>
+      api.franceClubs.scenarios.update(v.season, v.id, { payload: v.payload }),
+    onSuccess: (updated, v) => {
+      qc.invalidateQueries({ queryKey: ["fc-scenarios", v.season] });
+      qc.invalidateQueries({ queryKey: ["fc-scenario", v.season, v.id] });
+      if (!current(v.season)) return;
+      setSaved(v.composition);
+      setDirty(false);
+      // Réglages du scénario évalués : on suit l'instantané enregistré.
+      if (scenario) setScenario(updated.payload);
     },
   });
 
@@ -431,6 +449,16 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
     save.mutate({
       season,
       name: scenarioName,
+      composition,
+      payload: effectivePayload(composition, refsQ.data!.cells, skatersQ.data!, rulesQ.data!, settings),
+    });
+  };
+  const updateScenario = () => {
+    if (!canSave || !settings || !openScenario) return;
+    resetMessages();
+    update.mutate({
+      season,
+      id: openScenario.id,
       composition,
       payload: effectivePayload(composition, refsQ.data!.cells, skatersQ.data!, rulesQ.data!, settings),
     });
@@ -543,15 +571,31 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
               </button>
             </form>
           ) : (
-            <button
-              type="button"
-              className={btnSecondary}
-              disabled={!canSave}
-              title={canSave || composition.length === 0 ? undefined : "Réglages partagés en cours de chargement"}
-              onClick={() => setNaming(true)}
-            >
-              Enregistrer le scénario…
-            </button>
+            <>
+              {openScenario && (
+                <button
+                  type="button"
+                  className={btnSecondary}
+                  disabled={!canSave || update.isPending}
+                  title={`Met à jour le scénario « ${openScenario.name} »`}
+                  onClick={updateScenario}
+                >
+                  {update.isPending ? "Enregistrement…" : `Enregistrer « ${openScenario.name} »`}
+                </button>
+              )}
+              <button
+                type="button"
+                className={btnSecondary}
+                disabled={!canSave}
+                title={canSave || composition.length === 0 ? undefined : "Réglages partagés en cours de chargement"}
+                onClick={() => setNaming(true)}
+              >
+                {openScenario ? "Enregistrer sous…" : "Enregistrer le scénario…"}
+              </button>
+            </>
+          )}
+          {openScenario && !canWrite && (
+            <span className="text-xs text-on-surface-variant">Scénario « {openScenario.name} »</span>
           )}
           {dirty && <span className="text-xs text-on-surface-variant">Modifications non enregistrées</span>}
       </div>
@@ -561,7 +605,7 @@ export default function TeamTab({ workspace }: { workspace: FcWorkspace }) {
         </p>
       ))}
       {notice && <p className="text-xs text-error">{notice}</p>}
-      {[optimize, substitutes, save, updateSkater].map((m, i) =>
+      {[optimize, substitutes, save, update, updateSkater].map((m, i) =>
         m.isError ? (
           <p key={i} className="text-xs text-error">
             {String(m.error)}

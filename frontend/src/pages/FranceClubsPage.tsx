@@ -8,7 +8,7 @@ import { useConfirmDialog } from "../components/ConfirmDialog";
 import ReferencesTab from "../components/france-clubs/ReferencesTab";
 import ScenariosTab from "../components/france-clubs/ScenariosTab";
 import TeamTab from "../components/france-clubs/TeamTab";
-import { parseScenarioLink } from "../components/france-clubs/scenarioLink";
+import { parseScenarioLink, scenarioSearch, type OpenScenario } from "../components/france-clubs/scenarioLink";
 import {
   applyScenario,
   UNSAVED_CONFIRM,
@@ -55,6 +55,7 @@ export default function FranceClubsPage() {
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState<FcEntry[]>([]);
   const [proposals, setProposals] = useState<FcSubstitutes | null>(null);
+  const [openScenario, setOpenScenario] = useState<OpenScenario | null>(null);
 
   useEffect(() => {
     if (!dirty) return;
@@ -74,13 +75,18 @@ export default function FranceClubsPage() {
       .get(season, link.scenarioId)
       .then((sc) =>
         applyScenario(
-          { setComposition, setSaved, setScenario, setProposals, setDirty, openTab: setTab },
-          sc.payload,
+          { setComposition, setSaved, setScenario, setProposals, setDirty, openTab: setTab, setOpenScenario },
+          sc,
         ),
       )
-      .catch(() => setLinkError("Scénario introuvable : il a peut-être été supprimé."))
-      .finally(() => setSearchParams({}, { replace: true }));
-  }, [season, link.scenarioId, setSearchParams]);
+      .catch(() => setLinkError("Scénario introuvable : il a peut-être été supprimé."));
+  }, [season, link.scenarioId]);
+
+  // L'adresse reflète le scénario ouvert (copiable telle quelle), sinon elle est nettoyée.
+  useEffect(() => {
+    if (!season) return;
+    setSearchParams(scenarioSearch(season, openScenario), { replace: true });
+  }, [season, openScenario, setSearchParams]);
 
   const { ask, dialog } = useConfirmDialog();
   const confirmUnsaved = () =>
@@ -98,6 +104,7 @@ export default function FranceClubsPage() {
     setSelectedSeason(next);
     setComposition([]);
     setScenario(null);
+    setOpenScenario(null);
     setSaved([]);
     setProposals(null);
     setDirty(false);
@@ -121,6 +128,8 @@ export default function FranceClubsPage() {
         setSaved,
         proposals,
         setProposals,
+        openScenario,
+        setOpenScenario,
         openTab: setTab,
         confirmUnsaved,
       }

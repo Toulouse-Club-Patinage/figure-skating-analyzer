@@ -1,4 +1,5 @@
 import type { FcEntry, FcScenarioPayload, FcSubstitutes } from "../../api/client";
+import type { OpenScenario } from "./scenarioLink";
 
 export type FcTab = "references" | "team" | "scenarios";
 
@@ -16,6 +17,9 @@ export type FcTab = "references" | "team" | "scenarios";
  * - `saved` : composition de référence (dernier optimum, scénario ouvert ou
  *   enregistré) ; `dirty` = la composition en diffère (`isDirty`).
  * - `proposals` : dernière proposition de remplaçants (sous-titres « couvre … »).
+ * - `openScenario` : scénario ouvert (id, nom) ; l'URL le reflète et « Enregistrer »
+ *   le met à jour sur place. Remis à null par un changement de saison ou une
+ *   nouvelle équipe idéale.
  * - `openTab` : bascule de sous-onglet (ex. « Ouvrir » un scénario → Équipe),
  *   sans confirmation (l'appelant sait ce qu'il fait).
  */
@@ -32,6 +36,8 @@ export interface FcWorkspace {
   setSaved: (c: FcEntry[]) => void;
   proposals: FcSubstitutes | null;
   setProposals: (p: FcSubstitutes | null) => void;
+  openScenario: OpenScenario | null;
+  setOpenScenario: (s: OpenScenario | null) => void;
   openTab: (tab: FcTab) => void;
   /** Fenêtre de confirmation « modifications non enregistrées » ; `true` = abandonner. */
   confirmUnsaved: () => Promise<boolean>;
@@ -44,9 +50,13 @@ export const UNSAVED_CONFIRM = "Abandonner les modifications";
 
 /** Ouvre un scénario dans l'onglet Équipe (bouton « Ouvrir » ou lien partagé). */
 export function applyScenario(
-  w: Pick<FcWorkspace, "setComposition" | "setSaved" | "setScenario" | "setProposals" | "setDirty" | "openTab">,
-  payload: FcScenarioPayload,
+  w: Pick<
+    FcWorkspace,
+    "setComposition" | "setSaved" | "setScenario" | "setProposals" | "setDirty" | "openTab" | "setOpenScenario"
+  >,
+  sc: { id: number; name: string; payload: FcScenarioPayload },
 ): void {
+  const payload = sc.payload;
   const composition = payload.composition ?? [];
   w.setComposition(composition);
   w.setSaved(composition);
@@ -54,5 +64,6 @@ export function applyScenario(
   w.setScenario(payload);
   w.setProposals(null);
   w.setDirty(false);
+  w.setOpenScenario({ id: sc.id, name: sc.name });
   w.openTab("team");
 }

@@ -17,3 +17,14 @@ export function parseScenarioLink(params: URLSearchParams): {
     scenarioId: id && /^\d+$/.test(id) ? Number(id) : null,
   };
 }
+
+/** Scénario ouvert dans l'onglet Équipe (null : composition libre). */
+export interface OpenScenario {
+  id: number;
+  name: string;
+}
+
+/** Paramètres d'URL reflétant le scénario ouvert : l'adresse se copie telle quelle. */
+export function scenarioSearch(season: string, open: OpenScenario | null): Record<string, string> {
+  return open ? { saison: season, scenario: String(open.id) } : {};
+}
